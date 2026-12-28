@@ -1,4 +1,4 @@
-//! nullclaw — The smallest AI assistant. Zig-powered.
+//! nextia — The smallest AI assistant. Zig-powered.
 //!
 //! Module hierarchy mirrors ZeroClaw's Rust architecture:
 //!   agent, channels, config, cron, daemon, doctor, gateway,
@@ -56,6 +56,7 @@ pub const session = @import("session.zig");
 pub const providers = @import("providers/root.zig");
 pub const memory = @import("memory/root.zig");
 pub const bootstrap = @import("bootstrap/root.zig");
+pub const user_profiles = @import("user_profiles.zig");
 
 // Phase 3: Networking
 pub const gateway = @import("gateway.zig");

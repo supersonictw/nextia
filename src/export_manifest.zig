@@ -20,24 +20,24 @@ pub fn run() !void {
     try out.writeAll(
         \\{
         \\  "schema_version": 1,
-        \\  "name": "nullclaw",
-        \\  "display_name": "NullClaw",
+        \\  "name": "nextia",
+        \\  "display_name": "Nextia",
         \\  "description": "Autonomous AI agent runtime",
         \\  "icon": "agent",
-        \\  "repo": "nullclaw/nullclaw",
+        \\  "repo": "nextia/nextia",
         \\
     );
 
     // ── Platforms ────────────────────────────────────────────────────
     try out.writeAll(
         \\  "platforms": {
-        \\    "aarch64-macos": { "asset": "nullclaw-macos-aarch64", "binary": "nullclaw" },
-        \\    "x86_64-macos": { "asset": "nullclaw-macos-x86_64", "binary": "nullclaw" },
-        \\    "x86_64-linux": { "asset": "nullclaw-linux-x86_64", "binary": "nullclaw" },
-        \\    "aarch64-linux": { "asset": "nullclaw-linux-aarch64", "binary": "nullclaw" },
-        \\    "riscv64-linux": { "asset": "nullclaw-linux-riscv64", "binary": "nullclaw" },
-        \\    "x86_64-windows": { "asset": "nullclaw-windows-x86_64.exe", "binary": "nullclaw.exe" },
-        \\    "aarch64-windows": { "asset": "nullclaw-windows-aarch64.exe", "binary": "nullclaw.exe" }
+        \\    "aarch64-macos": { "asset": "nextia-macos-aarch64", "binary": "nextia" },
+        \\    "x86_64-macos": { "asset": "nextia-macos-x86_64", "binary": "nextia" },
+        \\    "x86_64-linux": { "asset": "nextia-linux-x86_64", "binary": "nextia" },
+        \\    "aarch64-linux": { "asset": "nextia-linux-aarch64", "binary": "nextia" },
+        \\    "riscv64-linux": { "asset": "nextia-linux-riscv64", "binary": "nextia" },
+        \\    "x86_64-windows": { "asset": "nextia-windows-x86_64.exe", "binary": "nextia.exe" },
+        \\    "aarch64-windows": { "asset": "nextia-windows-aarch64.exe", "binary": "nextia.exe" }
         \\  },
         \\
     );
@@ -47,7 +47,7 @@ pub fn run() !void {
         \\  "build_from_source": {{
         \\    "zig_version": "{s}",
         \\    "command": "zig build -Doptimize=ReleaseSmall",
-        \\    "output": "zig-out/bin/nullclaw"
+        \\    "output": "zig-out/bin/nextia"
         \\  }},
         \\
     , .{BUILD_FROM_SOURCE_ZIG_VERSION});

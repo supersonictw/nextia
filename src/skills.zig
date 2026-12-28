@@ -11,7 +11,7 @@ const skillforge = @import("skillforge.zig");
 
 // Skills — user-defined capabilities loaded from disk.
 //
-// Skills live under ~/.nullclaw/workspace/skills/, either directly as
+// Skills live under ~/.nextia/workspace/skills/, either directly as
 // skills/<name>/ or one level below a category directory as skills/<category>/<name>/.
 // Each skill directory uses:
 //   - SKILL.toml  — preferred manifest format (zeroclaw-compatible)
@@ -879,7 +879,7 @@ fn isGitScpSource(source: []const u8) bool {
     return true;
 }
 
-const WEB_SKILL_MANIFEST_PATH = "/.well-known/nullclaw-skill.json";
+const WEB_SKILL_MANIFEST_PATH = "/.well-known/nextia-skill.json";
 const WEB_SKILL_DEFAULT_PATH = "/.well-known/skills/default/skill.md";
 const WEB_SKILL_FALLBACK_PATH = "/skill.md";
 const WEB_SKILL_INDEX_PATH = "/.well-known/agent-skills/index.json";
@@ -1281,7 +1281,7 @@ fn installDownloadedWebSkillArtifact(
 
     const temp_dir = try std.fmt.allocPrint(
         allocator,
-        "{s}/nullclaw-web-skill-{x}",
+        "{s}/nextia-web-skill-{x}",
         .{ tmp_root, std.hash.Wyhash.hash(0, artifact_url) },
     );
     defer allocator.free(temp_dir);
@@ -2527,7 +2527,7 @@ fn installSkillFromWellKnownUrl(
     else
         try sanitizeWebSkillName(allocator, source);
     defer allocator.free(skill_dir_name);
-    const temp_dir = try std.fmt.allocPrint(allocator, "{s}/nullclaw-skill-{x}", .{ tmp_root, std.hash.Wyhash.hash(0, source) });
+    const temp_dir = try std.fmt.allocPrint(allocator, "{s}/nextia-skill-{x}", .{ tmp_root, std.hash.Wyhash.hash(0, source) });
     defer allocator.free(temp_dir);
     std_compat.fs.deleteTreeAbsolute(temp_dir) catch {};
     try fs_compat.makePath(temp_dir);
@@ -2774,14 +2774,14 @@ fn writeSyncMarker(allocator: std.mem.Allocator, marker_path: []const u8) !void 
 /// Gracefully returns without error if git is unavailable or sync is disabled.
 pub fn syncCommunitySkills(allocator: std.mem.Allocator, workspace_dir: []const u8) !void {
     // Check if enabled via env var
-    const enabled_env = platform.getEnvOrNull(allocator, "NULLCLAW_OPEN_SKILLS_ENABLED");
+    const enabled_env = platform.getEnvOrNull(allocator, "NEXTIA_OPEN_SKILLS_ENABLED");
     defer if (enabled_env) |v| allocator.free(v);
     if (enabled_env == null) return; // not set — disabled
     if (std.mem.eql(u8, enabled_env.?, "false")) return;
 
     // Determine community skills directory
     const community_dir = blk: {
-        if (platform.getEnvOrNull(allocator, "NULLCLAW_OPEN_SKILLS_DIR")) |dir| {
+        if (platform.getEnvOrNull(allocator, "NEXTIA_OPEN_SKILLS_DIR")) |dir| {
             break :blk dir;
         }
         break :blk try std.fmt.allocPrint(allocator, "{s}/skills/community", .{workspace_dir});
@@ -2948,7 +2948,7 @@ fn countMdFiles(dir_path: []const u8) u32 {
 /// This wraps syncCommunitySkills with additional information about the outcome.
 pub fn syncCommunitySkillsResult(allocator: std.mem.Allocator, workspace_dir: []const u8) !SyncResult {
     // Check if enabled via env var
-    const enabled_env = platform.getEnvOrNull(allocator, "NULLCLAW_OPEN_SKILLS_ENABLED");
+    const enabled_env = platform.getEnvOrNull(allocator, "NEXTIA_OPEN_SKILLS_ENABLED");
     defer if (enabled_env) |v| allocator.free(v);
     if (enabled_env == null) {
         return SyncResult{
@@ -2967,7 +2967,7 @@ pub fn syncCommunitySkillsResult(allocator: std.mem.Allocator, workspace_dir: []
 
     // Determine community skills directory
     const community_dir = blk: {
-        if (platform.getEnvOrNull(allocator, "NULLCLAW_OPEN_SKILLS_DIR")) |dir| {
+        if (platform.getEnvOrNull(allocator, "NEXTIA_OPEN_SKILLS_DIR")) |dir| {
             break :blk dir;
         }
         break :blk try std.fmt.allocPrint(allocator, "{s}/skills/community", .{workspace_dir});
@@ -3062,13 +3062,13 @@ fn runCommand(allocator: std.mem.Allocator, argv: []const []const u8) !void {
 
 test "parseManifest full JSON" {
     const json =
-        \\{"name": "code-review", "version": "1.2.0", "description": "Automated code review", "author": "nullclaw"}
+        \\{"name": "code-review", "version": "1.2.0", "description": "Automated code review", "author": "nextia"}
     ;
     const m = try parseManifest(json);
     try std.testing.expectEqualStrings("code-review", m.name);
     try std.testing.expectEqualStrings("1.2.0", m.version);
     try std.testing.expectEqualStrings("Automated code review", m.description);
-    try std.testing.expectEqualStrings("nullclaw", m.author);
+    try std.testing.expectEqualStrings("nextia", m.author);
 }
 
 test "parseManifest minimal JSON (name only)" {
@@ -3175,7 +3175,7 @@ test "SkillManifest fields" {
 
 test "listSkills from nonexistent directory" {
     const allocator = std.testing.allocator;
-    const skills = try listSkills(allocator, "/tmp/nullclaw-test-skills-nonexistent-dir", null);
+    const skills = try listSkills(allocator, "/tmp/nextia-test-skills-nonexistent-dir", null);
     defer freeSkills(allocator, skills);
     try std.testing.expectEqual(@as(usize, 0), skills.len);
 }
@@ -3634,7 +3634,7 @@ test "isGitSource rejects local paths and invalid inputs" {
 
 test "isGitSource rejects HTTPS web skill endpoints" {
     const sources = [_][]const u8{
-        "https://example.com/.well-known/nullclaw-skill.json",
+        "https://example.com/.well-known/nextia-skill.json",
         "https://example.com/.well-known/skills/default/skill.md",
         "https://example.com/skill.md",
         "https://example.com/.well-known/agent-skills",
@@ -3678,7 +3678,7 @@ test "buildWellKnownSkillUrls preserves direct skill URL" {
 }
 
 test "buildWellKnownSkillUrls rewrites direct manifest URL to skill discovery paths" {
-    const urls = try buildWellKnownSkillUrls(std.testing.allocator, "https://example.com/.well-known/nullclaw-skill.json");
+    const urls = try buildWellKnownSkillUrls(std.testing.allocator, "https://example.com/.well-known/nextia-skill.json");
     defer std.testing.allocator.free(urls[0]);
     defer std.testing.allocator.free(urls[1]);
 
@@ -3697,14 +3697,14 @@ test "buildWellKnownSkillManifestUrl appends manifest path" {
     const url = try buildWellKnownSkillManifestUrl(std.testing.allocator, "https://example.com/docs");
     defer std.testing.allocator.free(url);
 
-    try std.testing.expectEqualStrings("https://example.com/docs/.well-known/nullclaw-skill.json", url);
+    try std.testing.expectEqualStrings("https://example.com/docs/.well-known/nextia-skill.json", url);
 }
 
 test "buildWellKnownSkillManifestUrl strips direct skill path and query" {
     const url = try buildWellKnownSkillManifestUrl(std.testing.allocator, "https://example.com/docs/skill.markdown?download=1");
     defer std.testing.allocator.free(url);
 
-    try std.testing.expectEqualStrings("https://example.com/docs/.well-known/nullclaw-skill.json", url);
+    try std.testing.expectEqualStrings("https://example.com/docs/.well-known/nextia-skill.json", url);
 }
 
 test "buildWebSkillIndexUrl targets the origin root" {
@@ -5220,21 +5220,21 @@ test "sync marker read/write roundtrip" {
 
 test "readSyncMarker returns null for nonexistent file" {
     var buf: [256]u8 = undefined;
-    const ts = readSyncMarker("/tmp/nullclaw-nonexistent-marker-file.json", &buf);
+    const ts = readSyncMarker("/tmp/nextia-nonexistent-marker-file.json", &buf);
     try std.testing.expect(ts == null);
 }
 
 test "syncCommunitySkills disabled when env not set" {
-    // NULLCLAW_OPEN_SKILLS_ENABLED is not set in test environment,
+    // NEXTIA_OPEN_SKILLS_ENABLED is not set in test environment,
     // so syncCommunitySkills should return immediately without doing anything
     const allocator = std.testing.allocator;
-    try syncCommunitySkills(allocator, "/tmp/nullclaw-test-sync-disabled");
+    try syncCommunitySkills(allocator, "/tmp/nextia-test-sync-disabled");
     // No error = success (function returned early)
 }
 
 test "loadCommunitySkills from nonexistent directory" {
     const allocator = std.testing.allocator;
-    const skills = try loadCommunitySkills(allocator, "/tmp/nullclaw-test-community-nonexistent", null);
+    const skills = try loadCommunitySkills(allocator, "/tmp/nextia-test-community-nonexistent", null);
     defer freeSkills(allocator, skills);
     try std.testing.expectEqual(@as(usize, 0), skills.len);
 }
@@ -5473,7 +5473,7 @@ test "checkRequirements marks available when no requirements" {
 test "checkRequirements detects missing env var" {
     const allocator = std.testing.allocator;
     const env_arr = try allocator.alloc([]const u8, 1);
-    env_arr[0] = try allocator.dupe(u8, "NULLCLAW_TEST_NONEXISTENT_VAR_XYZ123");
+    env_arr[0] = try allocator.dupe(u8, "NEXTIA_TEST_NONEXISTENT_VAR_XYZ123");
     var skill = Skill{
         .name = "needs-env",
         .requires_env = env_arr,
@@ -5483,7 +5483,7 @@ test "checkRequirements detects missing env var" {
     defer freeStringArray(allocator, skill.requires_env);
 
     try std.testing.expect(!skill.available);
-    try std.testing.expect(std.mem.indexOf(u8, skill.missing_deps, "env:NULLCLAW_TEST_NONEXISTENT_VAR_XYZ123") != null);
+    try std.testing.expect(std.mem.indexOf(u8, skill.missing_deps, "env:NEXTIA_TEST_NONEXISTENT_VAR_XYZ123") != null);
 }
 
 test "checkBinaryExists finds common binary" {
@@ -5495,7 +5495,7 @@ test "checkBinaryExists finds common binary" {
 
 test "checkBinaryExists returns false for nonexistent binary" {
     const allocator = std.testing.allocator;
-    try std.testing.expect(!checkBinaryExists(allocator, "nullclaw_nonexistent_binary_xyz"));
+    try std.testing.expect(!checkBinaryExists(allocator, "nextia_nonexistent_binary_xyz"));
 }
 
 test "loadSkill reads always field" {
@@ -5609,7 +5609,7 @@ test "listSkillsMerged workspace overrides builtin" {
 
 test "listSkillsMerged with nonexistent dirs returns empty" {
     const allocator = std.testing.allocator;
-    const skills = try listSkillsMerged(allocator, "/tmp/nullclaw-nonexistent-a", "/tmp/nullclaw-nonexistent-b", null);
+    const skills = try listSkillsMerged(allocator, "/tmp/nextia-nonexistent-a", "/tmp/nextia-nonexistent-b", null);
     defer freeSkills(allocator, skills);
     try std.testing.expectEqual(@as(usize, 0), skills.len);
 }
@@ -5617,7 +5617,7 @@ test "listSkillsMerged with nonexistent dirs returns empty" {
 test "checkRequirements detects missing binary" {
     const allocator = std.testing.allocator;
     const bin_arr = try allocator.alloc([]const u8, 1);
-    bin_arr[0] = try allocator.dupe(u8, "nullclaw_nonexistent_xyz_bin");
+    bin_arr[0] = try allocator.dupe(u8, "nextia_nonexistent_xyz_bin");
     var skill = Skill{
         .name = "needs-bin",
         .requires_bins = bin_arr,
@@ -5627,15 +5627,15 @@ test "checkRequirements detects missing binary" {
     defer freeStringArray(allocator, skill.requires_bins);
 
     try std.testing.expect(!skill.available);
-    try std.testing.expect(std.mem.indexOf(u8, skill.missing_deps, "bin:nullclaw_nonexistent_xyz_bin") != null);
+    try std.testing.expect(std.mem.indexOf(u8, skill.missing_deps, "bin:nextia_nonexistent_xyz_bin") != null);
 }
 
 test "checkRequirements detects both missing bin and env" {
     const allocator = std.testing.allocator;
     const bin_arr = try allocator.alloc([]const u8, 1);
-    bin_arr[0] = try allocator.dupe(u8, "nullclaw_missing_bin_abc");
+    bin_arr[0] = try allocator.dupe(u8, "nextia_missing_bin_abc");
     const env_arr = try allocator.alloc([]const u8, 1);
-    env_arr[0] = try allocator.dupe(u8, "NULLCLAW_MISSING_ENV_ABC");
+    env_arr[0] = try allocator.dupe(u8, "NEXTIA_MISSING_ENV_ABC");
     var skill = Skill{
         .name = "needs-both",
         .requires_bins = bin_arr,
@@ -5647,8 +5647,8 @@ test "checkRequirements detects both missing bin and env" {
     defer freeStringArray(allocator, skill.requires_env);
 
     try std.testing.expect(!skill.available);
-    try std.testing.expect(std.mem.indexOf(u8, skill.missing_deps, "bin:nullclaw_missing_bin_abc") != null);
-    try std.testing.expect(std.mem.indexOf(u8, skill.missing_deps, "env:NULLCLAW_MISSING_ENV_ABC") != null);
+    try std.testing.expect(std.mem.indexOf(u8, skill.missing_deps, "bin:nextia_missing_bin_abc") != null);
+    try std.testing.expect(std.mem.indexOf(u8, skill.missing_deps, "env:NEXTIA_MISSING_ENV_ABC") != null);
 }
 
 test "listSkillsMerged runs checkRequirements" {
@@ -5668,7 +5668,7 @@ test "listSkillsMerged runs checkRequirements" {
         defer allocator.free(rel);
         const f = try @import("compat").fs.Dir.wrap(tmp.dir).createFile(rel, .{});
         defer f.close();
-        try f.writeAll("{\"name\": \"needy\", \"description\": \"needs stuff\", \"requires_bins\": [\"nullclaw_fake_bin_zzz\"]}");
+        try f.writeAll("{\"name\": \"needy\", \"description\": \"needs stuff\", \"requires_bins\": [\"nextia_fake_bin_zzz\"]}");
     }
 
     // Empty workspace
@@ -5687,7 +5687,7 @@ test "listSkillsMerged runs checkRequirements" {
     try std.testing.expectEqual(@as(usize, 1), skills.len);
     // checkRequirements should have been called by listSkillsMerged
     try std.testing.expect(!skills[0].available);
-    try std.testing.expect(std.mem.indexOf(u8, skills[0].missing_deps, "bin:nullclaw_fake_bin_zzz") != null);
+    try std.testing.expect(std.mem.indexOf(u8, skills[0].missing_deps, "bin:nextia_fake_bin_zzz") != null);
 }
 
 // ── SyncResult API Tests ────────────────────────────────────────
@@ -5708,9 +5708,9 @@ test "SyncResult struct fields" {
 }
 
 test "syncCommunitySkillsResult disabled when env not set" {
-    // NULLCLAW_OPEN_SKILLS_ENABLED is not set in test environment
+    // NEXTIA_OPEN_SKILLS_ENABLED is not set in test environment
     const allocator = std.testing.allocator;
-    const result = try syncCommunitySkillsResult(allocator, "/tmp/nullclaw-test-sync-result-disabled");
+    const result = try syncCommunitySkillsResult(allocator, "/tmp/nextia-test-sync-result-disabled");
     defer freeSyncResult(allocator, &result);
 
     try std.testing.expect(!result.synced);
@@ -5719,7 +5719,7 @@ test "syncCommunitySkillsResult disabled when env not set" {
 }
 
 test "countMdFiles returns zero for nonexistent dir" {
-    const count = countMdFiles("/tmp/nullclaw-test-countmd-nonexistent");
+    const count = countMdFiles("/tmp/nextia-test-countmd-nonexistent");
     try std.testing.expectEqual(@as(u32, 0), count);
 }
 

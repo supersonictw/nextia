@@ -921,7 +921,7 @@ fn handleTelegramBuiltinCommand(
 
     const confirmation = std.fmt.allocPrint(
         allocator,
-        "Created topic \"{s}\" (thread {d}). Messages in that topic will use an isolated nullclaw session.",
+        "Created topic \"{s}\" (thread {d}). Messages in that topic will use an isolated nextia session.",
         .{ topic_name, thread_id },
     ) catch null;
     defer if (confirmation) |msg| allocator.free(msg);
@@ -1438,7 +1438,7 @@ const SubagentResultDelivery = struct {
 
 /// Drain completed subagent results and deliver each one whose origin
 /// matches this polling channel account.
-/// In polling mode (`nullclaw channel start <channel>`) the subagent
+/// In polling mode (`nextia channel start <channel>`) the subagent
 /// manager has no event bus, so `completeTask()` cannot publish outbound.
 /// Instead the result is parked on `TaskState` and collected here on the
 /// next polling tick.
@@ -1539,7 +1539,7 @@ pub fn runTelegramLoop(
     var evict_counter: u32 = 0;
 
     const model = config.default_model orelse {
-        log.err("No default model configured. Set agents.defaults.model.primary in config.json in your nullclaw config directory or run `nullclaw onboard`.", .{});
+        log.err("No default model configured. Set agents.defaults.model.primary in config.json in your nextia config directory or run `nextia onboard`.", .{});
         return;
     };
 
@@ -2696,7 +2696,7 @@ test "isStopLikeCommand matches stop and abort variants" {
     try std.testing.expect(control_plane.isStopLikeCommand("  /stop  "));
     try std.testing.expect(control_plane.isStopLikeCommand("/abort"));
     try std.testing.expect(control_plane.isStopLikeCommand("/STOP"));
-    try std.testing.expect(control_plane.isStopLikeCommand("/abort@nullclaw_bot"));
+    try std.testing.expect(control_plane.isStopLikeCommand("/abort@nextia_bot"));
     try std.testing.expect(control_plane.isStopLikeCommand("/stop: now"));
     try std.testing.expect(control_plane.isStopLikeCommand("/abort please"));
 }
@@ -2931,8 +2931,8 @@ test "resolveTelegramBaseRouteKey matches topic-specific telegram binding before
         },
     };
     const cfg = Config{
-        .workspace_dir = "/tmp/nullclaw",
-        .config_path = "/tmp/nullclaw/config.json",
+        .workspace_dir = "/tmp/nextia",
+        .config_path = "/tmp/nextia/config.json",
         .allocator = allocator,
         .agents = &agents,
         .agent_bindings = &bindings,
@@ -2959,8 +2959,8 @@ test "resolveTelegramBaseRouteKey falls back to base telegram group binding for 
         },
     }};
     const cfg = Config{
-        .workspace_dir = "/tmp/nullclaw",
-        .config_path = "/tmp/nullclaw/config.json",
+        .workspace_dir = "/tmp/nextia",
+        .config_path = "/tmp/nextia/config.json",
         .allocator = allocator,
         .agents = &agents,
         .agent_bindings = &bindings,
@@ -2975,8 +2975,8 @@ test "resolveTelegramBaseRouteKey falls back to base telegram group binding for 
 test "resolveTelegramBaseRouteKey auto-provisions direct telegram peers" {
     const allocator = std.testing.allocator;
     const cfg = Config{
-        .workspace_dir = "/tmp/nullclaw",
-        .config_path = "/tmp/nullclaw/config.json",
+        .workspace_dir = "/tmp/nextia",
+        .config_path = "/tmp/nextia/config.json",
         .allocator = allocator,
         .session = .{
             .auto_provision_direct_agents = true,
@@ -3015,8 +3015,8 @@ test "buildTelegramBindingStatusReply distinguishes exact and inherited peer bin
         },
     };
     const cfg = Config{
-        .workspace_dir = "/tmp/nullclaw",
-        .config_path = "/tmp/nullclaw/config.json",
+        .workspace_dir = "/tmp/nextia",
+        .config_path = "/tmp/nextia/config.json",
         .allocator = allocator,
         .agents = &agents,
         .agent_bindings = &bindings,
@@ -3118,8 +3118,8 @@ test "defaultAgentErrorMessage distinguishes timeout from generic network errors
 test "buildTelegramBindingStatusReply shows synthetic peer agent for auto-provisioned dm" {
     const allocator = std.testing.allocator;
     const cfg = Config{
-        .workspace_dir = "/tmp/nullclaw",
-        .config_path = "/tmp/nullclaw/config.json",
+        .workspace_dir = "/tmp/nextia",
+        .config_path = "/tmp/nextia/config.json",
         .allocator = allocator,
         .session = .{
             .auto_provision_direct_agents = true,

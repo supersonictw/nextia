@@ -142,6 +142,9 @@ pub const process_util = @import("process_util.zig");
 pub const calculator = @import("calculator.zig");
 pub const sqlite_query = @import("sqlite_query.zig");
 pub const anonymize_text = @import("anonymize_text.zig");
+pub const user_profile = @import("user_profile.zig");
+pub const weather = @import("weather.zig");
+pub const tool_audit = @import("tool_audit.zig");
 
 // ── Core types ──────────────────────────────────────────────────────
 
@@ -539,7 +542,23 @@ pub fn allTools(
     sp.* = .{ .manager = opts.subagent_manager };
     try list.append(allocator, sp.tool());
 
+    const upg = try allocator.create(user_profile.UserProfileGetTool);
+    upg.* = .{};
+    try list.append(allocator, upg.tool());
+
+    const ups = try allocator.create(user_profile.UserProfileSaveTool);
+    ups.* = .{};
+    try list.append(allocator, ups.tool());
+
+    const taq = try allocator.create(tool_audit.ToolAuditQueryTool);
+    taq.* = .{};
+    try list.append(allocator, taq.tool());
+
     if (opts.http_enabled) {
+        const wth = try allocator.create(weather.WeatherTool);
+        wth.* = .{};
+        try list.append(allocator, wth.tool());
+
         // Pushover notification tool (network egress, gated with HTTP tools).
         const pt = try allocator.create(pushover.PushoverTool);
         pt.* = .{ .workspace_dir = workspace_dir };
@@ -950,9 +969,10 @@ test "all tools includes extras when enabled" {
     // Order: shell, file_read, file_write, file_edit, file_append, file_delete,
     //        file_read_hashed, file_edit_hashed, git, image_info, calculator,
     //        sqlite_query, anonymize_text, memory_store, memory_recall,
-    //        memory_list, memory_forget, delegate, schedule, spawn, pushover,
-    //        http_request, web_search, web_fetch, browser = 25
-    try std.testing.expectEqual(@as(usize, 25), tools.len);
+    //        memory_list, memory_forget, delegate, schedule, spawn,
+    //        user_profile_get, user_profile_save, tool_audit_query, weather, pushover,
+    //        http_request, web_search, web_fetch, browser = 29
+    try std.testing.expectEqual(@as(usize, 29), tools.len);
 }
 
 test "all tools excludes extras when disabled" {
@@ -962,8 +982,9 @@ test "all tools excludes extras when disabled" {
     // Order: shell, file_read, file_write, file_edit, file_append, file_delete,
     //        file_read_hashed, file_edit_hashed, git, image_info, calculator,
     //        sqlite_query, anonymize_text, memory_store, memory_recall,
-    //        memory_list, memory_forget, delegate, schedule, spawn = 20
-    try std.testing.expectEqual(@as(usize, 20), tools.len);
+    //        memory_list, memory_forget, delegate, schedule, spawn,
+    //        user_profile_get, user_profile_save, tool_audit_query = 23
+    try std.testing.expectEqual(@as(usize, 23), tools.len);
 }
 
 test "all tools apply configured descriptions and enabled filters" {
@@ -989,7 +1010,7 @@ test "all tools apply configured descriptions and enabled filters" {
 
     try std.testing.expect(!saw_shell);
     try std.testing.expect(saw_file_read);
-    try std.testing.expectEqual(@as(usize, 19), tools.len);
+    try std.testing.expectEqual(@as(usize, 22), tools.len);
 }
 
 test "all tools defers shell sandbox initialization by default" {

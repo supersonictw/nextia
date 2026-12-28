@@ -1,4 +1,4 @@
-//! HTTP Gateway — lightweight HTTP server for nullclaw.
+//! HTTP Gateway — lightweight HTTP server for nextia.
 //!
 //! Mirrors ZeroClaw's axum-based gateway with:
 //!   - Sliding-window rate limiting (per-IP)
@@ -1062,7 +1062,7 @@ fn writeTempAudioFile(
     while (attempts < 16) : (attempts += 1) {
         const path = try std.fmt.allocPrint(
             allocator,
-            "{s}{c}nullclaw_media_{x}.{s}",
+            "{s}{c}nextia_media_{x}.{s}",
             .{ tmp_dir, std.fs.path.sep, std_compat.crypto.random.int(u64), ext },
         );
         const file = std_compat.fs.createFileAbsolute(path, .{
@@ -2946,7 +2946,7 @@ fn writeJsonResponse(stream: *std_compat.net.Stream, status: []const u8, body: [
     writeHttpResponse(stream, status, CONTENT_TYPE_JSON, body);
 }
 
-/// Process an incoming message by spawning `nullclaw agent -m "..."`.
+/// Process an incoming message by spawning `nextia agent -m "..."`.
 /// Returns the agent's response text. Caller owns the returned memory.
 pub fn processIncomingMessage(allocator: std.mem.Allocator, message: []const u8) ![]u8 {
     // Keep the legacy public helper on the canonical subprocess path so stderr
@@ -6577,7 +6577,7 @@ test "media transcription stages temp file with safe extension" {
         std.testing.allocator.free(path);
     }
 
-    try std.testing.expect(std.mem.indexOf(u8, path, "nullclaw_media_") != null);
+    try std.testing.expect(std.mem.indexOf(u8, path, "nextia_media_") != null);
     try std.testing.expect(std.mem.endsWith(u8, path, ".wav"));
 
     const file = try std_compat.fs.openFileAbsolute(path, .{});
@@ -10984,8 +10984,8 @@ test "run returns AddressInUse when port is already bound" {
     const bound_port = listener.listen_address.in.getPort();
 
     var cfg = Config{
-        .workspace_dir = "/tmp/nullclaw-gateway-test",
-        .config_path = "/tmp/nullclaw-gateway-test/config.json",
+        .workspace_dir = "/tmp/nextia-gateway-test",
+        .config_path = "/tmp/nextia-gateway-test/config.json",
         .allocator = std.testing.allocator,
     };
     var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{});
@@ -10999,8 +10999,8 @@ test "run returns AddressInUse when port is already bound" {
 
 test "run rejects unsafe public bind before address resolution" {
     var cfg = Config{
-        .workspace_dir = "/tmp/nullclaw-gateway-test",
-        .config_path = "/tmp/nullclaw-gateway-test/config.json",
+        .workspace_dir = "/tmp/nextia-gateway-test",
+        .config_path = "/tmp/nextia-gateway-test/config.json",
         .allocator = std.testing.allocator,
     };
     var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{});

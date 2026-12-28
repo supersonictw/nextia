@@ -14,17 +14,17 @@ const fs_compat = @import("fs_compat.zig");
 const providers = @import("providers/root.zig");
 const security = @import("security/root.zig");
 
-const SERVICE_LABEL = "com.nullclaw.daemon";
-const WINDOWS_SERVICE_NAME = "nullclaw";
-const WINDOWS_SERVICE_DISPLAY_NAME = "nullclaw gateway runtime";
-const OPENRC_SERVICE_NAME = "nullclaw";
-const OPENRC_SERVICE_FILE = "/etc/init.d/nullclaw";
+const SERVICE_LABEL = "com.nextia.daemon";
+const WINDOWS_SERVICE_NAME = "nextia";
+const WINDOWS_SERVICE_DISPLAY_NAME = "nextia gateway runtime";
+const OPENRC_SERVICE_NAME = "nextia";
+const OPENRC_SERVICE_FILE = "/etc/init.d/nextia";
 const SERVICE_LAUNCHER_NAME = "service-launch.sh";
 const SERVICE_ENV_HELPER_NAME = "service-env";
 const SYSVINIT_SERVICE_FILE = OPENRC_SERVICE_FILE;
 const SYSVINIT_SERVICE_DIR = "/etc/init.d";
-const SYSVINIT_PID_FILE = "/var/run/nullclaw.pid";
-const SYSVINIT_LOG_FILE = "/var/log/nullclaw.log";
+const SYSVINIT_PID_FILE = "/var/run/nextia.pid";
+const SYSVINIT_LOG_FILE = "/var/log/nextia.log";
 pub const WINDOWS_SERVICE_GATEWAY_ARG = "__windows-service-gateway";
 
 const windows = std.os.windows;
@@ -165,7 +165,7 @@ fn startService(allocator: std.mem.Allocator) !void {
             .systemd_user => {
                 try assertLinuxSystemdUserAvailable(allocator);
                 try runChecked(allocator, &.{ "systemctl", "--user", "daemon-reload" });
-                try runChecked(allocator, &.{ "systemctl", "--user", "start", "nullclaw.service" });
+                try runChecked(allocator, &.{ "systemctl", "--user", "start", "nextia.service" });
             },
             .openrc => try openRcRunChecked(allocator, &.{ OPENRC_SERVICE_NAME, "start" }),
             .sysvinit => try sysvinitRunChecked(allocator, "start"),
@@ -187,7 +187,7 @@ fn stopService(allocator: std.mem.Allocator) !void {
         switch (try detectLinuxServiceManager(allocator)) {
             .systemd_user => {
                 try assertLinuxSystemdUserAvailable(allocator);
-                try runChecked(allocator, &.{ "systemctl", "--user", "stop", "nullclaw.service" });
+                try runChecked(allocator, &.{ "systemctl", "--user", "stop", "nextia.service" });
             },
             .openrc => try openRcRunChecked(allocator, &.{ OPENRC_SERVICE_NAME, "stop" }),
             .sysvinit => try sysvinitRunChecked(allocator, "stop"),
@@ -227,7 +227,7 @@ fn stopServiceForRestart(allocator: std.mem.Allocator) !void {
         switch (try detectLinuxServiceManager(allocator)) {
             .systemd_user => {
                 try assertLinuxSystemdUserAvailable(allocator);
-                const status = try runCaptureStatus(allocator, &.{ "systemctl", "--user", "stop", "nullclaw.service" });
+                const status = try runCaptureStatus(allocator, &.{ "systemctl", "--user", "stop", "nextia.service" });
                 defer allocator.free(status.stdout);
                 defer allocator.free(status.stderr);
                 if (status.success) return;
@@ -277,7 +277,7 @@ fn serviceStatus(allocator: std.mem.Allocator) !void {
         switch (try detectLinuxServiceManager(allocator)) {
             .systemd_user => {
                 try assertLinuxSystemdUserAvailable(allocator);
-                const output = runCapture(allocator, &.{ "systemctl", "--user", "is-active", "nullclaw.service" }) catch try allocator.dupe(u8, "unknown");
+                const output = runCapture(allocator, &.{ "systemctl", "--user", "is-active", "nextia.service" }) catch try allocator.dupe(u8, "unknown");
                 defer allocator.free(output);
                 try w.print("Service state: {s}\n", .{std.mem.trim(u8, output, " \t\n\r")});
                 const unit = try linuxServiceFile(allocator);
@@ -388,11 +388,11 @@ fn installMacos(allocator: std.mem.Allocator) !void {
 
     const home = try getHomeDir(allocator);
     defer allocator.free(home);
-    const config_dir = try std_compat.fs.path.join(allocator, &.{ home, ".nullclaw" });
+    const config_dir = try std_compat.fs.path.join(allocator, &.{ home, ".nextia" });
     defer allocator.free(config_dir);
     const launcher_path = try writeServiceLauncher(allocator, service_exe_path, config_dir);
     defer allocator.free(launcher_path);
-    const logs_dir = try std.fmt.allocPrint(allocator, "{s}/.nullclaw/logs", .{home});
+    const logs_dir = try std.fmt.allocPrint(allocator, "{s}/.nextia/logs", .{home});
     defer allocator.free(logs_dir);
     std_compat.fs.makeDirAbsolute(logs_dir) catch |err| switch (err) {
         error.PathAlreadyExists => {},
@@ -451,18 +451,18 @@ fn resolveServiceExecutablePath(allocator: std.mem.Allocator, exe_path: []const 
 }
 
 fn preferredHomebrewShimPath(allocator: std.mem.Allocator, exe_path: []const u8) !?[]u8 {
-    if (!std.mem.endsWith(u8, exe_path, "/bin/nullclaw")) {
+    if (!std.mem.endsWith(u8, exe_path, "/bin/nextia")) {
         return null;
     }
 
-    const cellar_marker = "/Cellar/nullclaw/";
+    const cellar_marker = "/Cellar/nextia/";
     const cellar_index = std.mem.indexOf(u8, exe_path, cellar_marker) orelse return null;
     if (cellar_index == 0) {
         return null;
     }
 
     // selfExePath uses POSIX separators for Homebrew installs even when tests run on Windows.
-    const candidate = try std.fmt.allocPrint(allocator, "{s}/bin/nullclaw", .{exe_path[0..cellar_index]});
+    const candidate = try std.fmt.allocPrint(allocator, "{s}/bin/nextia", .{exe_path[0..cellar_index]});
     return candidate;
 }
 
@@ -491,14 +491,14 @@ fn installLinuxSystemd(allocator: std.mem.Allocator) !void {
 
     const home = try getHomeDir(allocator);
     defer allocator.free(home);
-    const config_dir = try std_compat.fs.path.join(allocator, &.{ home, ".nullclaw" });
+    const config_dir = try std_compat.fs.path.join(allocator, &.{ home, ".nextia" });
     defer allocator.free(config_dir);
     const launcher_path = try writeServiceLauncher(allocator, service_exe_path, config_dir);
     defer allocator.free(launcher_path);
 
     const content = try std.fmt.allocPrint(allocator,
         \\[Unit]
-        \\Description=nullclaw gateway runtime
+        \\Description=nextia gateway runtime
         \\After=network.target
         \\
         \\[Service]
@@ -518,7 +518,7 @@ fn installLinuxSystemd(allocator: std.mem.Allocator) !void {
     try file.writeAll(content);
 
     try runChecked(allocator, &.{ "systemctl", "--user", "daemon-reload" });
-    try runChecked(allocator, &.{ "systemctl", "--user", "enable", "nullclaw.service" });
+    try runChecked(allocator, &.{ "systemctl", "--user", "enable", "nextia.service" });
 }
 
 fn installLinuxOpenRc(allocator: std.mem.Allocator) !void {
@@ -535,7 +535,7 @@ fn installLinuxOpenRc(allocator: std.mem.Allocator) !void {
     const service_home = try getServiceHomeDir(allocator);
     defer allocator.free(service_home);
 
-    const config_dir = try std_compat.fs.path.join(allocator, &.{ service_home, ".nullclaw" });
+    const config_dir = try std_compat.fs.path.join(allocator, &.{ service_home, ".nextia" });
     defer allocator.free(config_dir);
     const launcher_path = try writeServiceLauncher(allocator, service_exe_path, config_dir);
     defer allocator.free(launcher_path);
@@ -571,7 +571,7 @@ fn installLinuxSysvinit(allocator: std.mem.Allocator) !void {
     const service_home = try getServiceHomeDir(allocator);
     defer allocator.free(service_home);
 
-    const config_dir = try std_compat.fs.path.join(allocator, &.{ service_home, ".nullclaw" });
+    const config_dir = try std_compat.fs.path.join(allocator, &.{ service_home, ".nextia" });
     defer allocator.free(config_dir);
     const launcher_path = try writeServiceLauncher(allocator, service_exe_path, config_dir);
     defer allocator.free(launcher_path);
@@ -590,7 +590,7 @@ fn installLinuxSysvinit(allocator: std.mem.Allocator) !void {
     try file.writeAll(script);
     try file.chmod(0o755);
 
-    sysvinitUpdateChecked(allocator, &.{ "nullclaw", "defaults", "95" }) catch |err| switch (err) {
+    sysvinitUpdateChecked(allocator, &.{ "nextia", "defaults", "95" }) catch |err| switch (err) {
         error.FileNotFound => {},
         else => return err,
     };
@@ -598,7 +598,7 @@ fn installLinuxSysvinit(allocator: std.mem.Allocator) !void {
 
 fn uninstallSysvinit(allocator: std.mem.Allocator) !void {
     sysvinitRunChecked(allocator, "stop") catch {};
-    sysvinitUpdateChecked(allocator, &.{ "-f", "nullclaw", "remove" }) catch |err| switch (err) {
+    sysvinitUpdateChecked(allocator, &.{ "-f", "nextia", "remove" }) catch |err| switch (err) {
         error.FileNotFound => {},
         else => return err,
     };
@@ -681,7 +681,7 @@ fn macosServiceFile(allocator: std.mem.Allocator) ![]const u8 {
 fn linuxServiceFile(allocator: std.mem.Allocator) ![]const u8 {
     const home = try getHomeDir(allocator);
     defer allocator.free(home);
-    return std_compat.fs.path.join(allocator, &.{ home, ".config", "systemd", "user", "nullclaw.service" });
+    return std_compat.fs.path.join(allocator, &.{ home, ".config", "systemd", "user", "nextia.service" });
 }
 
 fn fileExistsAbsolute(path: []const u8) bool {
@@ -944,7 +944,7 @@ fn buildServiceLauncherScript(allocator: std.mem.Allocator, service_exe_path: []
     return std.fmt.allocPrint(allocator,
         \\#!/bin/sh
         \\set -eu
-        \\export NULLCLAW_HOME={s}
+        \\export NEXTIA_HOME={s}
         \\if [ -x {s} ]; then
         \\    exec {s} {s} gateway
         \\fi
@@ -987,14 +987,14 @@ fn buildOpenRcScript(allocator: std.mem.Allocator, cfg: OpenRcScriptConfig) ![]u
     return std.fmt.allocPrint(allocator,
         \\#!{s}
         \\
-        \\name="nullclaw"
-        \\description="nullclaw gateway runtime"
+        \\name="nextia"
+        \\description="nextia gateway runtime"
         \\command={s}
         \\command_background="yes"
         \\pidfile="/run/${{RC_SVCNAME}}.pid"
         \\directory={s}
         \\export HOME={s}
-        \\export NULLCLAW_HOME={s}
+        \\export NEXTIA_HOME={s}
         \\{s}
         \\respawn
         \\respawn_delay=3
@@ -1036,40 +1036,40 @@ fn buildSysvinitScript(allocator: std.mem.Allocator, cfg: SysvinitScriptConfig) 
     return std.fmt.allocPrint(allocator,
         \\#!/bin/sh
         \\### BEGIN INIT INFO
-        \\# Provides:          nullclaw
+        \\# Provides:          nextia
         \\# Required-Start:    $network $remote_fs $syslog
         \\# Required-Stop:     $network $remote_fs
         \\# Should-Start:      ntp ntpsec
         \\# Default-Start:     2 3 4 5
         \\# Default-Stop:      0 1 6
-        \\# Description:       nullclaw gateway runtime
+        \\# Description:       nextia gateway runtime
         \\### END INIT INFO
         \\
         \\set -e
         \\
         \\DAEMON={s}
         \\SERVICE_HOME={s}
-        \\NULLCLAW_HOME={s}
+        \\NEXTIA_HOME={s}
         \\PIDFILE={s}
         \\LOGFILE={s}
         \\RESPAWN_DELAY=3
         \\
         \\case "$1" in
         \\  start)
-        \\    echo "Starting nullclaw..."
+        \\    echo "Starting nextia..."
         \\    export HOME="$SERVICE_HOME"
-        \\    export NULLCLAW_HOME="$NULLCLAW_HOME"
+        \\    export NEXTIA_HOME="$NEXTIA_HOME"
         \\{s}
         \\    {s} --start --background --make-pidfile --pidfile "$PIDFILE"{s} --chdir "$SERVICE_HOME" --startas /bin/sh -- -c "trap 'if [ -n \"\${{child:-}}\" ]; then kill \"\$child\" 2>/dev/null; fi; exit 0' TERM INT; while true; do \"$DAEMON\" gateway >> \"$LOGFILE\" 2>&1 & child=\$!; wait \"\$child\"; status=\$?; child=; if [ \"\$status\" -eq 0 ]; then exit 0; fi; sleep $RESPAWN_DELAY; done"
         \\    ;;
         \\  stop)
-        \\    echo "Stopping nullclaw..."
+        \\    echo "Stopping nextia..."
         \\    if {s} --stop --pidfile "$PIDFILE" --retry 5; then
         \\      rm -f "$PIDFILE"
         \\    else
         \\      status=$?
         \\      if [ "$status" -eq 1 ]; then
-        \\        echo "nullclaw is not running"
+        \\        echo "nextia is not running"
         \\        exit 0
         \\      fi
         \\      exit "$status"
@@ -1082,10 +1082,10 @@ fn buildSysvinitScript(allocator: std.mem.Allocator, cfg: SysvinitScriptConfig) 
         \\    ;;
         \\  status)
         \\    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-        \\      echo "nullclaw is running (PID $(cat "$PIDFILE"))"
+        \\      echo "nextia is running (PID $(cat "$PIDFILE"))"
         \\      exit 0
         \\    fi
-        \\    echo "nullclaw is not running"
+        \\    echo "nextia is not running"
         \\    exit 3
         \\    ;;
         \\  *)
@@ -1109,7 +1109,7 @@ fn buildSysvinitScript(allocator: std.mem.Allocator, cfg: SysvinitScriptConfig) 
 }
 
 fn isSystemdUnitNotLoadedDetail(detail: []const u8) bool {
-    return std.ascii.indexOfIgnoreCase(detail, "unit nullclaw.service not loaded") != null or
+    return std.ascii.indexOfIgnoreCase(detail, "unit nextia.service not loaded") != null or
         std.ascii.indexOfIgnoreCase(detail, "could not be found") != null or
         std.ascii.indexOfIgnoreCase(detail, "not loaded") != null;
 }
@@ -1117,7 +1117,7 @@ fn isSystemdUnitNotLoadedDetail(detail: []const u8) bool {
 fn isOpenRcServiceMissingDetail(detail: []const u8) bool {
     return std.ascii.indexOfIgnoreCase(detail, "does not exist") != null or
         std.ascii.indexOfIgnoreCase(detail, "not found") != null or
-        std.ascii.indexOfIgnoreCase(detail, "service `nullclaw'") != null;
+        std.ascii.indexOfIgnoreCase(detail, "service `nextia'") != null;
 }
 
 fn isOpenRcInactiveDetail(detail: []const u8) bool {
@@ -1403,7 +1403,7 @@ fn runWindowsServiceGatewayProcess(allocator: std.mem.Allocator) !void {
     try applyServiceRuntimeProviderOverrides(&cfg);
     if (!security.isYoloGatewayAllowed(cfg.autonomy.level, cfg.gateway.host, security.isYoloForceEnabled(allocator))) {
         std.debug.print(
-            "Refusing to start gateway service with autonomy.level=yolo on non-local host '{s}'. Use localhost or set NULLCLAW_ALLOW_YOLO=1 to force this insecure mode.\n",
+            "Refusing to start gateway service with autonomy.level=yolo on non-local host '{s}'. Use localhost or set NEXTIA_ALLOW_YOLO=1 to force this insecure mode.\n",
             .{cfg.gateway.host},
         );
         return error.InsecureYoloGatewayBind;
@@ -1455,7 +1455,7 @@ fn xmlEscape(input: []const u8) []const u8 {
 
 test "service label is set" {
     try std.testing.expect(SERVICE_LABEL.len > 0);
-    try std.testing.expect(std.mem.indexOf(u8, SERVICE_LABEL, "nullclaw") != null);
+    try std.testing.expect(std.mem.indexOf(u8, SERVICE_LABEL, "nextia") != null);
 }
 
 test "macosServiceFile contains label" {
@@ -1468,38 +1468,38 @@ test "macosServiceFile contains label" {
 test "linuxServiceFile contains service suffix" {
     const path = linuxServiceFile(std.testing.allocator) catch return;
     defer std.testing.allocator.free(path);
-    try std.testing.expect(std.mem.endsWith(u8, path, "nullclaw.service"));
+    try std.testing.expect(std.mem.endsWith(u8, path, "nextia.service"));
 }
 
 test "xmlEscape returns input for safe strings" {
-    const input = "/usr/local/bin/nullclaw";
+    const input = "/usr/local/bin/nextia";
     try std.testing.expectEqualStrings(input, xmlEscape(input));
 }
 
 test "preferredHomebrewShimPath resolves Apple Silicon Cellar install" {
-    const shim = (try preferredHomebrewShimPath(std.testing.allocator, "/opt/homebrew/Cellar/nullclaw/2026.3.7/bin/nullclaw")).?;
+    const shim = (try preferredHomebrewShimPath(std.testing.allocator, "/opt/homebrew/Cellar/nextia/2026.3.7/bin/nextia")).?;
     defer std.testing.allocator.free(shim);
-    try std.testing.expectEqualStrings("/opt/homebrew/bin/nullclaw", shim);
+    try std.testing.expectEqualStrings("/opt/homebrew/bin/nextia", shim);
 }
 
 test "preferredHomebrewShimPath resolves Intel Homebrew Cellar install" {
-    const shim = (try preferredHomebrewShimPath(std.testing.allocator, "/usr/local/Cellar/nullclaw/2026.3.7/bin/nullclaw")).?;
+    const shim = (try preferredHomebrewShimPath(std.testing.allocator, "/usr/local/Cellar/nextia/2026.3.7/bin/nextia")).?;
     defer std.testing.allocator.free(shim);
-    try std.testing.expectEqualStrings("/usr/local/bin/nullclaw", shim);
+    try std.testing.expectEqualStrings("/usr/local/bin/nextia", shim);
 }
 
 test "preferredHomebrewShimPath resolves Linux Homebrew Cellar install" {
-    const shim = (try preferredHomebrewShimPath(std.testing.allocator, "/home/linuxbrew/.linuxbrew/Cellar/nullclaw/2026.3.7/bin/nullclaw")).?;
+    const shim = (try preferredHomebrewShimPath(std.testing.allocator, "/home/linuxbrew/.linuxbrew/Cellar/nextia/2026.3.7/bin/nextia")).?;
     defer std.testing.allocator.free(shim);
-    try std.testing.expectEqualStrings("/home/linuxbrew/.linuxbrew/bin/nullclaw", shim);
+    try std.testing.expectEqualStrings("/home/linuxbrew/.linuxbrew/bin/nextia", shim);
 }
 
 test "preferredHomebrewShimPath ignores non-Cellar paths" {
-    try std.testing.expect((try preferredHomebrewShimPath(std.testing.allocator, "/Applications/nullclaw/bin/nullclaw")) == null);
+    try std.testing.expect((try preferredHomebrewShimPath(std.testing.allocator, "/Applications/nextia/bin/nextia")) == null);
 }
 
 test "preferredHomebrewShimPath ignores non-executable Cellar paths" {
-    try std.testing.expect((try preferredHomebrewShimPath(std.testing.allocator, "/opt/homebrew/Cellar/nullclaw/2026.3.7/share/nullclaw.txt")) == null);
+    try std.testing.expect((try preferredHomebrewShimPath(std.testing.allocator, "/opt/homebrew/Cellar/nextia/2026.3.7/share/nextia.txt")) == null);
 }
 
 test "runChecked succeeds for true command" {
@@ -1523,7 +1523,7 @@ test "isSystemdUnavailableDetail detects common unavailable errors" {
     try std.testing.expect(isSystemdUnavailableDetail("Failed to connect to bus: No medium found"));
     try std.testing.expect(isSystemdUnavailableDetail("System has not been booted with systemd as init system"));
     try std.testing.expect(isSystemdUnavailableDetail("No such file or directory"));
-    try std.testing.expect(!isSystemdUnavailableDetail("unit nullclaw.service not found"));
+    try std.testing.expect(!isSystemdUnavailableDetail("unit nextia.service not found"));
     try std.testing.expect(!isSystemdUnavailableDetail("permission denied"));
 }
 
@@ -1568,41 +1568,41 @@ test "parsePasswdHome extracts matching user home" {
 }
 
 test "buildServiceLauncherScript prefers optional service-env helper" {
-    const script = try buildServiceLauncherScript(std.testing.allocator, "/usr/local/bin/nullclaw", "/home/alice/.nullclaw");
+    const script = try buildServiceLauncherScript(std.testing.allocator, "/usr/local/bin/nextia", "/home/alice/.nextia");
     defer std.testing.allocator.free(script);
 
-    try std.testing.expect(std.mem.indexOf(u8, script, "export NULLCLAW_HOME=\"/home/alice/.nullclaw\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, script, "exec \"/home/alice/.nullclaw/service-env\" \"/usr/local/bin/nullclaw\" gateway") != null);
-    try std.testing.expect(std.mem.indexOf(u8, script, "exec \"/usr/local/bin/nullclaw\" gateway") != null);
+    try std.testing.expect(std.mem.indexOf(u8, script, "export NEXTIA_HOME=\"/home/alice/.nextia\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, script, "exec \"/home/alice/.nextia/service-env\" \"/usr/local/bin/nextia\" gateway") != null);
+    try std.testing.expect(std.mem.indexOf(u8, script, "exec \"/usr/local/bin/nextia\" gateway") != null);
 }
 
 test "service launcher helper paths use POSIX separators" {
-    const launcher_path = try serviceLauncherPath(std.testing.allocator, "/home/alice/.nullclaw");
+    const launcher_path = try serviceLauncherPath(std.testing.allocator, "/home/alice/.nextia");
     defer std.testing.allocator.free(launcher_path);
-    try std.testing.expectEqualStrings("/home/alice/.nullclaw/service-launch.sh", launcher_path);
+    try std.testing.expectEqualStrings("/home/alice/.nextia/service-launch.sh", launcher_path);
 
-    const helper_path = try serviceEnvHelperPath(std.testing.allocator, "/home/alice/.nullclaw");
+    const helper_path = try serviceEnvHelperPath(std.testing.allocator, "/home/alice/.nextia");
     defer std.testing.allocator.free(helper_path);
     // Regression: service launcher scripts are POSIX shell, so helper paths must
     // stay slash-delimited even when tests execute on Windows hosts.
-    try std.testing.expectEqualStrings("/home/alice/.nullclaw/service-env", helper_path);
+    try std.testing.expectEqualStrings("/home/alice/.nextia/service-env", helper_path);
 }
 
 test "buildOpenRcScript includes user and config env" {
     const script = try buildOpenRcScript(std.testing.allocator, .{
         .openrc_run_path = "/sbin/openrc-run",
-        .service_command_path = "/home/alice/.nullclaw/service-launch.sh",
+        .service_command_path = "/home/alice/.nextia/service-launch.sh",
         .service_user = "alice",
         .service_home = "/home/alice",
-        .config_dir = "/home/alice/.nullclaw",
+        .config_dir = "/home/alice/.nextia",
     });
     defer std.testing.allocator.free(script);
 
     try std.testing.expect(std.mem.indexOf(u8, script, "#!/sbin/openrc-run") != null);
-    try std.testing.expect(std.mem.indexOf(u8, script, "command=\"/home/alice/.nullclaw/service-launch.sh\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, script, "command=\"/home/alice/.nextia/service-launch.sh\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, script, "command_user=\"alice\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, script, "export HOME=\"/home/alice\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, script, "export NULLCLAW_HOME=\"/home/alice/.nullclaw\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, script, "export NEXTIA_HOME=\"/home/alice/.nextia\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, script, "respawn") != null);
     try std.testing.expect(std.mem.indexOf(u8, script, "respawn_delay=3") != null);
     // Regression: OpenRC env injection belongs in service-launch.sh/service-env,
@@ -1614,15 +1614,15 @@ test "buildOpenRcScript includes user and config env" {
 test "buildSysvinitScript includes user and config env" {
     const script = try buildSysvinitScript(std.testing.allocator, .{
         .start_stop_daemon_path = "/usr/sbin/start-stop-daemon",
-        .service_command_path = "/home/alice/.nullclaw/service-launch.sh",
+        .service_command_path = "/home/alice/.nextia/service-launch.sh",
         .service_user = "alice",
         .service_home = "/home/alice",
-        .config_dir = "/home/alice/.nullclaw",
+        .config_dir = "/home/alice/.nextia",
     });
     defer std.testing.allocator.free(script);
 
-    try std.testing.expect(std.mem.indexOf(u8, script, "DAEMON=\"/home/alice/.nullclaw/service-launch.sh\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, script, "NULLCLAW_HOME=\"/home/alice/.nullclaw\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, script, "DAEMON=\"/home/alice/.nextia/service-launch.sh\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, script, "NEXTIA_HOME=\"/home/alice/.nextia\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, script, "export USER=\"alice\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, script, "\"/usr/sbin/start-stop-daemon\" --start") != null);
     try std.testing.expect(std.mem.indexOf(u8, script, "--chuid \"alice\"") != null);
@@ -1647,18 +1647,18 @@ test "openRcServiceState classifies common states" {
     try std.testing.expectEqualStrings("running", openRcServiceState("status: started"));
     try std.testing.expectEqualStrings("stopped", openRcServiceState("status: stopped"));
     try std.testing.expectEqualStrings("crashed", openRcServiceState("status: crashed"));
-    try std.testing.expectEqualStrings("not installed", openRcServiceState("service `nullclaw' does not exist"));
+    try std.testing.expectEqualStrings("not installed", openRcServiceState("service `nextia' does not exist"));
 }
 
 test "sysvinitServiceState classifies common states" {
-    try std.testing.expectEqualStrings("running", sysvinitServiceState("nullclaw is running (PID 42)"));
-    try std.testing.expectEqualStrings("stopped", sysvinitServiceState("nullclaw is not running"));
+    try std.testing.expectEqualStrings("running", sysvinitServiceState("nextia is running (PID 42)"));
+    try std.testing.expectEqualStrings("stopped", sysvinitServiceState("nextia is not running"));
     try std.testing.expectEqualStrings("unknown", sysvinitServiceState("unexpected output"));
 }
 
 test "isSystemdUnitNotLoadedDetail detects stop-not-loaded patterns" {
-    try std.testing.expect(isSystemdUnitNotLoadedDetail("Unit nullclaw.service not loaded."));
-    try std.testing.expect(isSystemdUnitNotLoadedDetail("Unit nullclaw.service could not be found."));
+    try std.testing.expect(isSystemdUnitNotLoadedDetail("Unit nextia.service not loaded."));
+    try std.testing.expect(isSystemdUnitNotLoadedDetail("Unit nextia.service could not be found."));
     try std.testing.expect(isSystemdUnitNotLoadedDetail("not loaded"));
     try std.testing.expect(!isSystemdUnitNotLoadedDetail("permission denied"));
 }
@@ -1689,10 +1689,10 @@ test "windowsServiceState parses common states" {
 }
 
 test "windowsServiceBinPath uses hidden service gateway entrypoint" {
-    const bin_path = try windowsServiceBinPath(std.testing.allocator, "C:\\Program Files\\nullclaw\\nullclaw.exe");
+    const bin_path = try windowsServiceBinPath(std.testing.allocator, "C:\\Program Files\\nextia\\nextia.exe");
     defer std.testing.allocator.free(bin_path);
 
-    try std.testing.expectEqualStrings("\"C:\\Program Files\\nullclaw\\nullclaw.exe\" __windows-service-gateway", bin_path);
+    try std.testing.expectEqualStrings("\"C:\\Program Files\\nextia\\nextia.exe\" __windows-service-gateway", bin_path);
 }
 
 test "isWindowsServiceGatewayArg matches hidden service sentinel" {

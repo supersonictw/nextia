@@ -11,7 +11,7 @@ const DEFAULT_WORKSPACE = ".";
 
 const IDENTITY_TEMPLATE =
     \\# IDENTITY.md
-    \\Name: NullClaw WASI
+    \\Name: Nextia WASI
     \\Role: Local assistant running in WASM/WASI.
     \\Style: concise, direct, practical.
     \\
@@ -29,7 +29,7 @@ const USER_TEMPLATE =
 const MEMORY_TEMPLATE =
     \\# MEMORY.md
     \\- **workspace**: Initialized in WASI mode.
-    \\- **notes**: Add durable facts with `nullclaw memory add <key> <content>`.
+    \\- **notes**: Add durable facts with `nextia memory add <key> <content>`.
     \\
 ;
 
@@ -92,15 +92,15 @@ fn print_err(comptime fmt: []const u8, args: anytype) !void {
 
 fn print_usage() !void {
     try print_out(
-        \\nullclaw {s} (WASI)
+        \\nextia {s} (WASI)
         \\Usage:
-        \\  nullclaw version
-        \\  nullclaw help
-        \\  nullclaw onboard [--workspace PATH]
-        \\  nullclaw status [--workspace PATH]
-        \\  nullclaw identity <show|set TEXT...> [--workspace PATH]
-        \\  nullclaw memory <add|list|search|clear> [...] [--workspace PATH]
-        \\  nullclaw agent -m "message" [--workspace PATH]
+        \\  nextia version
+        \\  nextia help
+        \\  nextia onboard [--workspace PATH]
+        \\  nextia status [--workspace PATH]
+        \\  nextia identity <show|set TEXT...> [--workspace PATH]
+        \\  nextia memory <add|list|search|clear> [...] [--workspace PATH]
+        \\  nextia agent -m "message" [--workspace PATH]
         \\
         \\OpenClaw-like WASI mode:
         \\  - workspace/IDENTITY.md
@@ -338,7 +338,7 @@ fn extract_agent_name(identity_text: ?[]const u8) []const u8 {
             }
         }
     }
-    return "NullClaw WASI";
+    return "Nextia WASI";
 }
 
 fn join_tokens(allocator: std.mem.Allocator, tokens: []const []const u8) ![]u8 {
@@ -366,7 +366,7 @@ fn join_tokens(allocator: std.mem.Allocator, tokens: []const []const u8) ![]u8 {
 fn run_onboard(allocator: std.mem.Allocator, args: []const []const u8) !void {
     const parsed = try parse_workspace_args(allocator, args);
     if (parsed.positionals.len != 0) {
-        try print_err("Usage: nullclaw onboard [--workspace PATH]\n", .{});
+        try print_err("Usage: nextia onboard [--workspace PATH]\n", .{});
         return error.InvalidUsage;
     }
 
@@ -378,7 +378,7 @@ fn run_onboard(allocator: std.mem.Allocator, args: []const []const u8) !void {
 fn run_status(allocator: std.mem.Allocator, args: []const []const u8) !void {
     const parsed = try parse_workspace_args(allocator, args);
     if (parsed.positionals.len != 0) {
-        try print_err("Usage: nullclaw status [--workspace PATH]\n", .{});
+        try print_err("Usage: nextia status [--workspace PATH]\n", .{});
         return error.InvalidUsage;
     }
 
@@ -397,7 +397,7 @@ fn run_status(allocator: std.mem.Allocator, args: []const []const u8) !void {
         }
     }
 
-    try print_out("nullclaw WASI status\n", .{});
+    try print_out("nextia WASI status\n", .{});
     try print_out("workspace: {s}\n", .{parsed.workspace});
     try print_out("identity: {s}\n", .{if (identity_exists) "ok" else "missing"});
     try print_out("user: {s}\n", .{if (user_exists) "ok" else "missing"});
@@ -408,7 +408,7 @@ fn run_status(allocator: std.mem.Allocator, args: []const []const u8) !void {
 fn run_identity(allocator: std.mem.Allocator, args: []const []const u8) !void {
     const parsed = try parse_workspace_args(allocator, args);
     if (parsed.positionals.len < 1) {
-        try print_err("Usage: nullclaw identity <show|set TEXT...> [--workspace PATH]\n", .{});
+        try print_err("Usage: nextia identity <show|set TEXT...> [--workspace PATH]\n", .{});
         return error.InvalidUsage;
     }
 
@@ -424,7 +424,7 @@ fn run_identity(allocator: std.mem.Allocator, args: []const []const u8) !void {
 
     if (std.mem.eql(u8, subcmd, "set")) {
         if (parsed.positionals.len < 2) {
-            try print_err("Usage: nullclaw identity set TEXT... [--workspace PATH]\n", .{});
+            try print_err("Usage: nextia identity set TEXT... [--workspace PATH]\n", .{});
             return error.InvalidUsage;
         }
         const text = try join_tokens(allocator, parsed.positionals[1..]);
@@ -440,7 +440,7 @@ fn run_identity(allocator: std.mem.Allocator, args: []const []const u8) !void {
 fn run_memory(allocator: std.mem.Allocator, args: []const []const u8) !void {
     const parsed = try parse_workspace_args(allocator, args);
     if (parsed.positionals.len < 1) {
-        try print_err("Usage: nullclaw memory <add|list|search|clear> ... [--workspace PATH]\n", .{});
+        try print_err("Usage: nextia memory <add|list|search|clear> ... [--workspace PATH]\n", .{});
         return error.InvalidUsage;
     }
 
@@ -450,7 +450,7 @@ fn run_memory(allocator: std.mem.Allocator, args: []const []const u8) !void {
     const subcmd = parsed.positionals[0];
     if (std.mem.eql(u8, subcmd, "add")) {
         if (parsed.positionals.len < 3) {
-            try print_err("Usage: nullclaw memory add <key> <content...> [--workspace PATH]\n", .{});
+            try print_err("Usage: nextia memory add <key> <content...> [--workspace PATH]\n", .{});
             return error.InvalidUsage;
         }
         const key = parsed.positionals[1];
@@ -478,7 +478,7 @@ fn run_memory(allocator: std.mem.Allocator, args: []const []const u8) !void {
 
     if (std.mem.eql(u8, subcmd, "search")) {
         if (parsed.positionals.len < 2) {
-            try print_err("Usage: nullclaw memory search <query...> [--workspace PATH]\n", .{});
+            try print_err("Usage: nextia memory search <query...> [--workspace PATH]\n", .{});
             return error.InvalidUsage;
         }
         const query = try join_tokens(allocator, parsed.positionals[1..]);
@@ -508,11 +508,11 @@ fn run_memory(allocator: std.mem.Allocator, args: []const []const u8) !void {
 fn run_agent(allocator: std.mem.Allocator, args: []const []const u8) !void {
     const parsed = try parse_workspace_args(allocator, args);
     if (parsed.positionals.len < 2) {
-        try print_err("Usage: nullclaw agent -m \"message\" [--workspace PATH]\n", .{});
+        try print_err("Usage: nextia agent -m \"message\" [--workspace PATH]\n", .{});
         return error.InvalidUsage;
     }
     if (!std.mem.eql(u8, parsed.positionals[0], "-m") and !std.mem.eql(u8, parsed.positionals[0], "--message")) {
-        try print_err("Usage: nullclaw agent -m \"message\" [--workspace PATH]\n", .{});
+        try print_err("Usage: nextia agent -m \"message\" [--workspace PATH]\n", .{});
         return error.InvalidUsage;
     }
 
@@ -575,7 +575,7 @@ pub fn main(init: std.process.Init) !void {
     const sub_args = args[2..];
     const result = switch (cmd) {
         .help => print_usage(),
-        .version => print_out("nullclaw {s}\n", .{build_options.version}),
+        .version => print_out("nextia {s}\n", .{build_options.version}),
         .onboard => run_onboard(allocator, sub_args),
         .status => run_status(allocator, sub_args),
         .identity => run_identity(allocator, sub_args),

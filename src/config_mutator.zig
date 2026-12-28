@@ -69,10 +69,10 @@ pub fn freeMutationResult(allocator: std.mem.Allocator, result: *MutationResult)
     if (result.backup_path) |p| allocator.free(p);
 }
 
-fn defaultConfigDir(allocator: std.mem.Allocator, nullclaw_home_override: ?[]const u8) ![]u8 {
+fn defaultConfigDir(allocator: std.mem.Allocator, nextia_home_override: ?[]const u8) ![]u8 {
     const home = try platform.getHomeDir(allocator);
     defer allocator.free(home);
-    return config_paths.defaultConfigDirFromInputs(allocator, nullclaw_home_override, home);
+    return config_paths.defaultConfigDirFromInputs(allocator, nextia_home_override, home);
 }
 
 fn defaultConfigPathFromDir(allocator: std.mem.Allocator, config_dir: []const u8) ![]u8 {
@@ -80,13 +80,13 @@ fn defaultConfigPathFromDir(allocator: std.mem.Allocator, config_dir: []const u8
 }
 
 pub fn defaultConfigPath(allocator: std.mem.Allocator) ![]u8 {
-    const nullclaw_home = std_compat.process.getEnvVarOwned(allocator, "NULLCLAW_HOME") catch |err| switch (err) {
+    const nextia_home = std_compat.process.getEnvVarOwned(allocator, "NEXTIA_HOME") catch |err| switch (err) {
         error.EnvironmentVariableNotFound => null,
         else => return err,
     };
-    defer if (nullclaw_home) |config_dir| allocator.free(config_dir);
+    defer if (nextia_home) |config_dir| allocator.free(config_dir);
 
-    const config_dir = try defaultConfigDir(allocator, nullclaw_home);
+    const config_dir = try defaultConfigDir(allocator, nextia_home);
     defer allocator.free(config_dir);
 
     return try defaultConfigPathFromDir(allocator, config_dir);
@@ -284,20 +284,20 @@ fn readConfigOrDefault(allocator: std.mem.Allocator, config_path: []const u8) !s
     return .{ .content = content, .existed = true };
 }
 
-test "defaultConfigDir uses NULLCLAW_HOME override" {
+test "defaultConfigDir uses NEXTIA_HOME override" {
     const allocator = std.testing.allocator;
-    const config_dir = try defaultConfigDir(allocator, "/tmp/nullclaw-home");
+    const config_dir = try defaultConfigDir(allocator, "/tmp/nextia-home");
     defer allocator.free(config_dir);
 
-    try std.testing.expectEqualStrings("/tmp/nullclaw-home", config_dir);
+    try std.testing.expectEqualStrings("/tmp/nextia-home", config_dir);
 }
 
-test "defaultConfigPath appends config filename to NULLCLAW_HOME override" {
+test "defaultConfigPath appends config filename to NEXTIA_HOME override" {
     const allocator = std.testing.allocator;
-    const config_path = try defaultConfigPathFromDir(allocator, "/tmp/nullclaw-home");
+    const config_path = try defaultConfigPathFromDir(allocator, "/tmp/nextia-home");
     defer allocator.free(config_path);
 
-    const expected = try std.fmt.allocPrint(allocator, "/tmp/nullclaw-home{s}config.json", .{std_compat.fs.path.sep_str});
+    const expected = try std.fmt.allocPrint(allocator, "/tmp/nextia-home{s}config.json", .{std_compat.fs.path.sep_str});
     defer allocator.free(expected);
 
     try std.testing.expectEqualStrings(expected, config_path);
@@ -615,8 +615,8 @@ test "setPrimaryModelPathValue clears stale split provider field" {
     var cfg_arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer cfg_arena.deinit();
     var cfg = config_mod.Config{
-        .workspace_dir = "/tmp/nullclaw-test",
-        .config_path = "/tmp/nullclaw-test/config.json",
+        .workspace_dir = "/tmp/nextia-test",
+        .config_path = "/tmp/nextia-test/config.json",
         .allocator = cfg_arena.allocator(),
     };
     try cfg.parseJson(rendered);

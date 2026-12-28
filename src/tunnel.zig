@@ -1090,13 +1090,13 @@ test "factory tailscale auth key wiring" {
         .provider = "tailscale",
         .tailscale = .{
             .funnel = true,
-            .hostname = "nullclaw.ts.net",
+            .hostname = "nextia.ts.net",
             .auth_key = "tskey-auth-k123",
         },
     });
     try std.testing.expect(t != null);
     try std.testing.expect(t.?.tailscale_funnel);
-    try std.testing.expectEqualStrings("nullclaw.ts.net", t.?.tailscale_hostname.?);
+    try std.testing.expectEqualStrings("nextia.ts.net", t.?.tailscale_hostname.?);
     try std.testing.expectEqualStrings("tskey-auth-k123", t.?.tailscale_auth_key.?);
 }
 
@@ -1136,9 +1136,9 @@ test "tailscaleTunnel funnel mode" {
 }
 
 test "tailscaleTunnelWithAuth stores auth key" {
-    const t = tailscaleTunnelWithAuth(false, "nullclaw.ts.net", "tskey-auth-k123");
+    const t = tailscaleTunnelWithAuth(false, "nextia.ts.net", "tskey-auth-k123");
     try std.testing.expectEqualStrings("tailscale", t.providerName());
-    try std.testing.expectEqualStrings("nullclaw.ts.net", t.tailscale_hostname.?);
+    try std.testing.expectEqualStrings("nextia.ts.net", t.tailscale_hostname.?);
     try std.testing.expectEqualStrings("tskey-auth-k123", t.tailscale_auth_key.?);
 }
 
@@ -1299,8 +1299,8 @@ test "TailscaleTunnel adapter funnel mode" {
 }
 
 test "TailscaleTunnel adapter createWithAuth stores auth key" {
-    var t = TailscaleTunnel.createWithAuth(std.testing.allocator, false, "nullclaw.ts.net", "tskey-auth-k123");
-    try std.testing.expectEqualStrings("nullclaw.ts.net", t.hostname.?);
+    var t = TailscaleTunnel.createWithAuth(std.testing.allocator, false, "nextia.ts.net", "tskey-auth-k123");
+    try std.testing.expectEqualStrings("nextia.ts.net", t.hostname.?);
     try std.testing.expectEqualStrings("tskey-auth-k123", t.auth_key.?);
     const a = t.adapter();
     try std.testing.expect(!a.isRunning());

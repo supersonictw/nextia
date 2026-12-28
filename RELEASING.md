@@ -1,12 +1,12 @@
 # Releasing
 
-NullClaw uses [CalVer](https://calver.org/) with the format `YYYY.M.D` (e.g., `v2026.3.12`).
+Nextia uses [CalVer](https://calver.org/) with the format `YYYY.M.D` (e.g., `v2026.3.12`).
 
-Pushing a tag matching `v*` triggers the [Release workflow](.github/workflows/release.yml), which calls the shared `nullclaw/nullbuilder` Zig release workflow. It builds binaries for all supported platforms and publishes a GitHub Release.
+Pushing a tag matching `v*` triggers the [Release workflow](.github/workflows/release.yml), which calls the shared `nextia/nullbuilder` Zig release workflow. It builds binaries for all supported platforms and publishes a GitHub Release.
 
 ## Nightly builds
 
-The [Nightly workflow](.github/workflows/nightly.yml) runs at `02:23 UTC` every day and can also be started manually from GitHub Actions. It delegates the build matrix and artifact packaging to `nullclaw/nullbuilder`.
+The [Nightly workflow](.github/workflows/nightly.yml) runs at `02:23 UTC` every day and can also be started manually from GitHub Actions. It delegates the build matrix and artifact packaging to `nextia/nullbuilder`.
 
 Nightly builds:
 

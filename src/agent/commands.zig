@@ -1012,7 +1012,7 @@ test "bareSessionResetPrompt returns prompt for bare /new" {
 }
 
 test "bareSessionResetPrompt returns prompt for bare /reset with mention" {
-    const prompt = bareSessionResetPrompt("/reset@nullclaw_bot:") orelse return error.TestExpectedEqual;
+    const prompt = bareSessionResetPrompt("/reset@nextia_bot:") orelse return error.TestExpectedEqual;
     try std.testing.expect(std.mem.indexOf(u8, prompt, "A new session was started via /new or /reset") != null);
 }
 
@@ -1021,7 +1021,7 @@ test "bareSessionResetPrompt ignores /reset with argument" {
 }
 
 test "planTurnInput routes bare reset through local clear and llm prompt" {
-    const plan = planTurnInput("/reset@nullclaw_bot:");
+    const plan = planTurnInput("/reset@nextia_bot:");
     try std.testing.expect(plan.clear_session);
     try std.testing.expect(plan.invoke_local_handler);
     try std.testing.expectEqualStrings(BARE_SESSION_RESET_PROMPT, plan.llm_user_message.?);
@@ -1110,8 +1110,8 @@ test "hotApplyConfigChange handles split custom provider reload payload" {
     defer if (dummy.default_provider_owned) allocator.free(dummy.default_provider);
 
     const cfg = config_module.Config{
-        .workspace_dir = "/tmp/nullclaw-test",
-        .config_path = "/tmp/nullclaw-test/config.json",
+        .workspace_dir = "/tmp/nextia-test",
+        .config_path = "/tmp/nextia-test/config.json",
         .default_provider = "custom:https://example.com/api",
         .default_model = "meta-llama/Llama-4-70B-Instruct",
         .allocator = allocator,
@@ -1459,8 +1459,8 @@ test "applyHotReloadConfig restores resolved defaults and invalidates prompt cac
     defer if (dummy.system_prompt_model_name) |model_name| allocator.free(model_name);
 
     var cfg = config_module.Config{
-        .workspace_dir = "/tmp/nullclaw-test",
-        .config_path = "/tmp/nullclaw-test/config.json",
+        .workspace_dir = "/tmp/nextia-test",
+        .config_path = "/tmp/nextia-test/config.json",
         .default_provider = "openrouter",
         .default_model = "gpt-4o",
         .allocator = allocator,
@@ -1598,8 +1598,8 @@ test "applyHotReloadConfig updates active profile overrides when runtime provide
         },
     };
     const cfg = config_module.Config{
-        .workspace_dir = "/tmp/nullclaw-test",
-        .config_path = "/tmp/nullclaw-test/config.json",
+        .workspace_dir = "/tmp/nextia-test",
+        .config_path = "/tmp/nextia-test/config.json",
         .default_provider = "openrouter",
         .default_model = "gpt-4o",
         .default_temperature = 0.7,
@@ -1668,8 +1668,8 @@ test "applyHotReloadConfig clears removed profile overrides and skips provider r
         },
     };
     const cfg = config_module.Config{
-        .workspace_dir = "/tmp/nullclaw-test",
-        .config_path = "/tmp/nullclaw-test/config.json",
+        .workspace_dir = "/tmp/nextia-test",
+        .config_path = "/tmp/nextia-test/config.json",
         .default_provider = "openrouter",
         .default_model = "gpt-4o",
         .default_temperature = 0.7,
@@ -1998,7 +1998,7 @@ fn appendSkillLaunchContextBody(
     interactive: bool,
     launch_mode: SkillLaunchMode,
 ) !void {
-    try writer.writeAll("- Launcher: nullclaw\n");
+    try writer.writeAll("- Launcher: nextia\n");
     try writer.print("- Launch mode: {s}\n", .{switch (launch_mode) {
         .one_shot => "one-off request",
         .session_active => "session-bound",
@@ -2028,7 +2028,7 @@ fn appendSkillLaunchContextBody(
     }
 
     try writer.writeAll("\nOperational rules:\n");
-    try writer.writeAll("- This skill is running inside the current nullclaw agent session, not as a standalone CLI process.\n");
+    try writer.writeAll("- This skill is running inside the current nextia agent session, not as a standalone CLI process.\n");
     if (interactive) {
         try writer.writeAll("- Interactive mode is ON. On Telegram and other supported channels, prefer `<nc_choices>...</nc_choices>` instead of `AskUserQuestion` or `mcp_question`.\n");
     } else {
@@ -3507,7 +3507,7 @@ fn formatStatus(self: anytype) ![]const u8 {
     const tasks_label = if (show_emojis) "🧵 Tasks" else "Tasks";
     const skill_label = if (show_emojis) "🪄 Skill" else "Skill";
 
-    try w.print("{s}NullClaw {s}\n", .{ title_prefix, version.string });
+    try w.print("{s}Nextia {s}\n", .{ title_prefix, version.string });
     if (@hasField(@TypeOf(self.*), "profile_name")) {
         try w.print("Agent profile: {s}\n", .{self.profile_name orelse "default"});
     }

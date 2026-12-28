@@ -1,4 +1,4 @@
-//! Onboarding — interactive setup wizard and quick setup for nullclaw.
+//! Onboarding — interactive setup wizard and quick setup for nextia.
 //!
 //! Mirrors ZeroClaw's onboard module:
 //!   - Interactive wizard (9-step configuration flow)
@@ -32,18 +32,18 @@ const log = std.log.scoped(.onboard);
 
 const BANNER =
     \\
-    \\  ███╗   ██╗██╗   ██╗██╗     ██╗      ██████╗██╗      █████╗ ██╗    ██╗
-    \\  ████╗  ██║██║   ██║██║     ██║     ██╔════╝██║     ██╔══██╗██║    ██║
-    \\  ██╔██╗ ██║██║   ██║██║     ██║     ██║     ██║     ███████║██║ █╗ ██║
-    \\  ██║╚██╗██║██║   ██║██║     ██║     ██║     ██║     ██╔══██║██║███╗██║
-    \\  ██║ ╚████║╚██████╔╝███████╗███████╗╚██████╗███████╗██║  ██║╚███╔███╔╝
-    \\  ╚═╝  ╚═══╝ ╚═════╝ ╚══════╝╚══════╝ ╚═════╝╚══════╝╚═╝  ╚═╝ ╚══╝╚══╝
+    \\  ███╗   ██╗███████╗██╗  ██╗████████╗██╗ █████╗
+    \\  ████╗  ██║██╔════╝╚██╗██╔╝╚══██╔══╝██║██╔══██╗
+    \\  ██╔██╗ ██║█████╗   ╚███╔╝    ██║   ██║███████║
+    \\  ██║╚██╗██║██╔══╝   ██╔██╗    ██║   ██║██╔══██║
+    \\  ██║ ╚████║███████╗██╔╝ ██╗   ██║   ██║██║  ██║
+    \\  ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝   ╚═╝   ╚═╝╚═╝  ╚═╝
     \\
     \\  The smallest AI assistant. Zig-powered.
     \\
 ;
 
-const WORKSPACE_STATE_DIR = ".nullclaw";
+const WORKSPACE_STATE_DIR = ".nextia";
 const WORKSPACE_STATE_FILE = "workspace-state.json";
 const WORKSPACE_STATE_VERSION: i64 = 1;
 
@@ -79,13 +79,13 @@ const WORKSPACE_HEARTBEAT_TEMPLATE = @embedFile("workspace_templates/HEARTBEAT.m
 const WORKSPACE_BOOTSTRAP_TEMPLATE = @embedFile("workspace_templates/BOOTSTRAP.md");
 const MODELS_REFRESH_TIMEOUT_SECS = "10";
 const MODELS_REFRESH_MAX_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
-const KEY_WRITE_FAILED_DOCKER_FIX = "docker compose run --rm --user root --entrypoint chown agent -R 65534:65534 /nullclaw-data";
+const KEY_WRITE_FAILED_DOCKER_FIX = "docker compose run --rm --user root --entrypoint chown agent -R 65534:65534 /nextia-data";
 // ── Project context ──────────────────────────────────────────────
 
 pub const ProjectContext = struct {
     user_name: []const u8 = "User",
     timezone: []const u8 = "UTC",
-    agent_name: []const u8 = "nullclaw",
+    agent_name: []const u8 = "nextia",
     communication_style: []const u8 = "Be warm, natural, and clear. Avoid robotic phrasing.",
 };
 
@@ -223,43 +223,43 @@ fn printProviderNextSteps(
 
     if (requires_api_key and !has_configured_key) {
         try out.print("    1. Set your API key:  export {s}=\"sk-...\"\n", .{env_hint});
-        try out.writeAll("    2. Interactive chat:  nullclaw agent\n");
+        try out.writeAll("    2. Interactive chat:  nextia agent\n");
         try out.writeAll("       Then type:         Hello!\n");
-        try out.writeAll("    3. Gateway:           nullclaw gateway\n");
+        try out.writeAll("    3. Gateway:           nextia gateway\n");
         try printOpenRouterFreeTierHint(out, canonical);
         return;
     }
 
     if (std.mem.eql(u8, canonical, "openai-codex")) {
-        try out.writeAll("    1. Authenticate:  nullclaw auth login openai-codex\n");
-        try out.writeAll("       Alternative:   nullclaw auth login openai-codex --import-codex\n");
-        try out.writeAll("    2. Interactive chat:  nullclaw agent\n");
+        try out.writeAll("    1. Authenticate:  nextia auth login openai-codex\n");
+        try out.writeAll("       Alternative:   nextia auth login openai-codex --import-codex\n");
+        try out.writeAll("    2. Interactive chat:  nextia agent\n");
         try out.writeAll("       Then type:         Hello!\n");
-        try out.writeAll("    3. Gateway:       nullclaw gateway\n");
+        try out.writeAll("    3. Gateway:       nextia gateway\n");
         return;
     }
 
     if (std.mem.eql(u8, canonical, "codex-cli")) {
         try out.writeAll("    1. Authenticate:  codex login\n");
-        try out.writeAll("    2. Interactive chat:  nullclaw agent\n");
+        try out.writeAll("    2. Interactive chat:  nextia agent\n");
         try out.writeAll("       Then type:         Hello!\n");
-        try out.writeAll("    3. Gateway:       nullclaw gateway\n");
+        try out.writeAll("    3. Gateway:       nextia gateway\n");
         return;
     }
 
     if (std.mem.eql(u8, canonical, "gemini-cli")) {
         try out.writeAll("    1. Authenticate:  gemini\n");
         try out.writeAll("       Then choose:   Login with Google\n");
-        try out.writeAll("    2. Interactive chat:  nullclaw agent\n");
+        try out.writeAll("    2. Interactive chat:  nextia agent\n");
         try out.writeAll("       Then type:         Hello!\n");
-        try out.writeAll("    3. Gateway:       nullclaw gateway\n");
+        try out.writeAll("    3. Gateway:       nextia gateway\n");
         return;
     }
 
-    try out.writeAll("    1. Interactive chat:  nullclaw agent\n");
+    try out.writeAll("    1. Interactive chat:  nextia agent\n");
     try out.writeAll("       Then type:         Hello!\n");
-    try out.writeAll("    2. Gateway:           nullclaw gateway\n");
-    try out.writeAll("    3. Status:            nullclaw status\n");
+    try out.writeAll("    2. Gateway:           nextia gateway\n");
+    try out.writeAll("    3. Status:            nextia status\n");
     try printOpenRouterFreeTierHint(out, canonical);
 }
 
@@ -312,14 +312,14 @@ fn writeOnboardingNextSteps(out: anytype, api_key_env_hint: ?[]const u8) !void {
     try out.writeAll("\n  Next steps:\n");
     if (api_key_env_hint) |env_hint| {
         try out.print("    1. Set your API key:  export {s}=\"sk-...\"\n", .{env_hint});
-        try out.writeAll("    2. Interactive chat:  nullclaw agent\n");
+        try out.writeAll("    2. Interactive chat:  nextia agent\n");
         try out.writeAll("       Then type:         Hello!\n");
-        try out.writeAll("    3. Gateway:           nullclaw gateway\n");
+        try out.writeAll("    3. Gateway:           nextia gateway\n");
     } else {
-        try out.writeAll("    1. Interactive chat:  nullclaw agent\n");
+        try out.writeAll("    1. Interactive chat:  nextia agent\n");
         try out.writeAll("       Then type:         Hello!\n");
-        try out.writeAll("    2. Gateway:           nullclaw gateway\n");
-        try out.writeAll("    3. Status:            nullclaw status\n");
+        try out.writeAll("    2. Gateway:           nextia gateway\n");
+        try out.writeAll("    3. Status:            nextia status\n");
     }
     try out.writeAll("\n");
 }
@@ -521,7 +521,7 @@ pub fn fetchModels(allocator: std.mem.Allocator, provider: []const u8, api_key: 
     }
 
     // Tests must stay deterministic and must not depend on a developer's
-    // real ~/.nullclaw cache state.
+    // real ~/.nextia cache state.
     if (builtin.is_test) {
         return fetchModelsFromApi(allocator, canonical, api_key, base_url) catch
             dupeFallbackModels(allocator, canonical);
@@ -1254,7 +1254,7 @@ pub fn runChannelsOnly(allocator: std.mem.Allocator) !void {
     resetStdinLineReader();
 
     var cfg = Config.load(allocator) catch {
-        try stdout.writeAll("No existing config found. Run `nullclaw onboard` first.\n");
+        try stdout.writeAll("No existing config found. Run `nextia onboard` first.\n");
         try stdout.flush();
         return error.ConfigNotFound;
     };
@@ -2309,7 +2309,7 @@ pub fn runWizard(allocator: std.mem.Allocator) !void {
     const out = &bw.interface;
     resetStdinLineReader();
     try out.writeAll(BANNER);
-    try out.writeAll("  Welcome to nullclaw -- the fastest, smallest AI assistant.\n");
+    try out.writeAll("  Welcome to nextia -- the fastest, smallest AI assistant.\n");
     try out.writeAll("  This wizard will configure your agent.\n\n");
     try out.flush();
 
@@ -2386,7 +2386,7 @@ pub fn runWizard(allocator: std.mem.Allocator) !void {
     } else {
         try out.writeAll("  Step 2/8: Authentication\n");
         if (std.mem.eql(u8, cfg.default_provider, "openai-codex")) {
-            try out.writeAll("  -> Uses local OAuth tokens from auth.json in your nullclaw config directory or ~/.codex/auth.json\n\n");
+            try out.writeAll("  -> Uses local OAuth tokens from auth.json in your nextia config directory or ~/.codex/auth.json\n\n");
         } else if (std.mem.eql(u8, cfg.default_provider, "codex-cli")) {
             try out.writeAll("  -> Uses your local Codex CLI login (`codex login`)\n\n");
         } else if (std.mem.eql(u8, cfg.default_provider, "gemini-cli")) {
@@ -3456,15 +3456,15 @@ fn getDefaultConfigPath(allocator: std.mem.Allocator) ![]const u8 {
 
 // ── Tests ────────────────────────────────────────────────────────
 
-test "getDefaultWorkspace prefers NULLCLAW_WORKSPACE override" {
+test "getDefaultWorkspace prefers NEXTIA_WORKSPACE override" {
     if (comptime builtin.os.tag == .windows) return error.SkipZigTest;
     const c = @cImport({
         @cInclude("stdlib.h");
     });
 
-    const key_z = try std.testing.allocator.dupeZ(u8, "NULLCLAW_WORKSPACE");
+    const key_z = try std.testing.allocator.dupeZ(u8, "NEXTIA_WORKSPACE");
     defer std.testing.allocator.free(key_z);
-    const value_z = try std.testing.allocator.dupeZ(u8, "/tmp/nullclaw-test-workspace");
+    const value_z = try std.testing.allocator.dupeZ(u8, "/tmp/nextia-test-workspace");
     defer std.testing.allocator.free(value_z);
 
     try std.testing.expectEqual(@as(c_int, 0), c.setenv(key_z.ptr, value_z.ptr, 1));
@@ -3473,25 +3473,25 @@ test "getDefaultWorkspace prefers NULLCLAW_WORKSPACE override" {
     const workspace = try getDefaultWorkspace(std.testing.allocator);
     defer std.testing.allocator.free(workspace);
 
-    try std.testing.expectEqualStrings("/tmp/nullclaw-test-workspace", workspace);
+    try std.testing.expectEqualStrings("/tmp/nextia-test-workspace", workspace);
 }
 
-test "initFreshConfig honors NULLCLAW_HOME and NULLCLAW_WORKSPACE overrides" {
+test "initFreshConfig honors NEXTIA_HOME and NEXTIA_WORKSPACE overrides" {
     if (comptime builtin.os.tag == .windows) return error.SkipZigTest;
     const c = @cImport({
         @cInclude("stdlib.h");
     });
 
-    const home_key_z = try std.testing.allocator.dupeZ(u8, "NULLCLAW_HOME");
+    const home_key_z = try std.testing.allocator.dupeZ(u8, "NEXTIA_HOME");
     defer std.testing.allocator.free(home_key_z);
-    const home_value_z = try std.testing.allocator.dupeZ(u8, "/tmp/nullclaw-home");
+    const home_value_z = try std.testing.allocator.dupeZ(u8, "/tmp/nextia-home");
     defer std.testing.allocator.free(home_value_z);
     try std.testing.expectEqual(@as(c_int, 0), c.setenv(home_key_z.ptr, home_value_z.ptr, 1));
     defer _ = c.unsetenv(home_key_z.ptr);
 
-    const workspace_key_z = try std.testing.allocator.dupeZ(u8, "NULLCLAW_WORKSPACE");
+    const workspace_key_z = try std.testing.allocator.dupeZ(u8, "NEXTIA_WORKSPACE");
     defer std.testing.allocator.free(workspace_key_z);
-    const workspace_value_z = try std.testing.allocator.dupeZ(u8, "/tmp/nullclaw-home/workspace-custom");
+    const workspace_value_z = try std.testing.allocator.dupeZ(u8, "/tmp/nextia-home/workspace-custom");
     defer std.testing.allocator.free(workspace_value_z);
     try std.testing.expectEqual(@as(c_int, 0), c.setenv(workspace_key_z.ptr, workspace_value_z.ptr, 1));
     defer _ = c.unsetenv(workspace_key_z.ptr);
@@ -3499,8 +3499,8 @@ test "initFreshConfig honors NULLCLAW_HOME and NULLCLAW_WORKSPACE overrides" {
     var cfg = try initFreshConfig(std.testing.allocator);
     defer cfg.deinit();
 
-    try std.testing.expectEqualStrings("/tmp/nullclaw-home/workspace-custom", cfg.workspace_dir);
-    try std.testing.expectEqualStrings("/tmp/nullclaw-home/config.json", cfg.config_path);
+    try std.testing.expectEqualStrings("/tmp/nextia-home/workspace-custom", cfg.workspace_dir);
+    try std.testing.expectEqualStrings("/tmp/nextia-home/config.json", cfg.config_path);
 }
 
 test "canonicalProviderName handles aliases" {
@@ -3753,7 +3753,7 @@ test "appendOrReplaceProviderEntry preserves advanced provider overrides when up
             .api_key = "sk-old",
             .base_url = "https://old.example/v1",
             .native_tools = false,
-            .user_agent = "nullclaw-test/1.0",
+            .user_agent = "nextia-test/1.0",
             .api_mode = .responses,
             .chat_template_enable_thinking_param = true,
             .max_streaming_prompt_bytes = 65536,
@@ -3767,7 +3767,7 @@ test "appendOrReplaceProviderEntry preserves advanced provider overrides when up
     try std.testing.expectEqualStrings("sk-new", cfg.providers[0].api_key.?);
     try std.testing.expectEqualStrings("https://new.example/v1", cfg.providers[0].base_url.?);
     try std.testing.expect(!cfg.providers[0].native_tools);
-    try std.testing.expectEqualStrings("nullclaw-test/1.0", cfg.providers[0].user_agent.?);
+    try std.testing.expectEqualStrings("nextia-test/1.0", cfg.providers[0].user_agent.?);
     try std.testing.expectEqual(config_mod.ProviderEntry.ApiMode.responses, cfg.providers[0].api_mode);
     try std.testing.expect(cfg.providers[0].chat_template_enable_thinking_param);
     try std.testing.expectEqual(@as(?usize, 65536), cfg.providers[0].max_streaming_prompt_bytes);
@@ -4272,11 +4272,11 @@ test "onboard key write failure message gives safe docker ownership fix" {
     var buf: [1024]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buf);
 
-    try printKeyWriteFailedSaveError(&writer, "/nullclaw-data/config.json");
+    try printKeyWriteFailedSaveError(&writer, "/nextia-data/config.json");
     const message = writer.buffered();
 
-    try std.testing.expect(std.mem.indexOf(u8, message, "could not write encryption key in /nullclaw-data") != null);
-    try std.testing.expect(std.mem.indexOf(u8, message, "--entrypoint chown agent -R 65534:65534 /nullclaw-data") != null);
+    try std.testing.expect(std.mem.indexOf(u8, message, "could not write encryption key in /nextia-data") != null);
+    try std.testing.expect(std.mem.indexOf(u8, message, "--entrypoint chown agent -R 65534:65534 /nextia-data") != null);
     try std.testing.expect(std.mem.indexOf(u8, message, "Then retry onboard.") != null);
     try std.testing.expect(std.mem.indexOf(u8, message, "encrypt\": false") == null);
 }
@@ -4401,10 +4401,10 @@ test "printProviderNextSteps prefers interactive chat when api key is already se
     try printProviderNextSteps(&aw.writer, "openai", "OPENAI_API_KEY", true, true);
 
     const rendered = aw.writer.buffer[0..aw.writer.end];
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "nullclaw agent -m") == null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "Interactive chat:  nullclaw agent") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "nextia agent -m") == null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "Interactive chat:  nextia agent") != null);
     try std.testing.expect(std.mem.indexOf(u8, rendered, "Then type:         Hello!") != null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "Status:            nullclaw status") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "Status:            nextia status") != null);
 }
 
 test "printProviderNextSteps includes env hint before interactive chat" {
@@ -4415,9 +4415,9 @@ test "printProviderNextSteps includes env hint before interactive chat" {
 
     const rendered = aw.writer.buffer[0..aw.writer.end];
     try std.testing.expect(std.mem.indexOf(u8, rendered, "export OPENAI_API_KEY=\"sk-...\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "nullclaw agent -m") == null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "Interactive chat:  nullclaw agent") != null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "Gateway:           nullclaw gateway") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "nextia agent -m") == null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "Interactive chat:  nextia agent") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "Gateway:           nextia gateway") != null);
 }
 
 test "printProviderNextSteps warns about OpenRouter free-tier defaults" {
@@ -4438,10 +4438,10 @@ test "printProviderNextSteps keeps openai-codex auth flow and interactive chat" 
     try printProviderNextSteps(&aw.writer, "openai-codex", "", false, false);
 
     const rendered = aw.writer.buffer[0..aw.writer.end];
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "nullclaw auth login openai-codex") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "nextia auth login openai-codex") != null);
     try std.testing.expect(std.mem.indexOf(u8, rendered, "--import-codex") != null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "nullclaw agent -m") == null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "Interactive chat:  nullclaw agent") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "nextia agent -m") == null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "Interactive chat:  nextia agent") != null);
 }
 
 test "printProviderNextSteps keeps codex-cli auth flow and interactive chat" {
@@ -4452,8 +4452,8 @@ test "printProviderNextSteps keeps codex-cli auth flow and interactive chat" {
 
     const rendered = aw.writer.buffer[0..aw.writer.end];
     try std.testing.expect(std.mem.indexOf(u8, rendered, "codex login") != null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "nullclaw agent -m") == null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "Interactive chat:  nullclaw agent") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "nextia agent -m") == null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "Interactive chat:  nextia agent") != null);
 }
 
 test "printProviderNextSteps keeps gemini-cli auth flow and interactive chat" {
@@ -4465,8 +4465,8 @@ test "printProviderNextSteps keeps gemini-cli auth flow and interactive chat" {
     const rendered = aw.writer.buffer[0..aw.writer.end];
     try std.testing.expect(std.mem.indexOf(u8, rendered, "Authenticate:  gemini") != null);
     try std.testing.expect(std.mem.indexOf(u8, rendered, "Login with Google") != null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "nullclaw agent -m") == null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "Interactive chat:  nullclaw agent") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "nextia agent -m") == null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "Interactive chat:  nextia agent") != null);
 }
 
 test "providerEnvVar gemini aliases" {
@@ -4510,7 +4510,7 @@ test "ProjectContext default values" {
     const ctx = ProjectContext{};
     try std.testing.expectEqualStrings("User", ctx.user_name);
     try std.testing.expectEqualStrings("UTC", ctx.timezone);
-    try std.testing.expectEqualStrings("nullclaw", ctx.agent_name);
+    try std.testing.expectEqualStrings("nextia", ctx.agent_name);
     try std.testing.expect(ctx.communication_style.len > 0);
 }
 
@@ -4546,7 +4546,7 @@ test "scaffoldWorkspace does not create memory subdirectory by default" {
     try std.testing.expectError(error.FileNotFound, @import("compat").fs.Dir.wrap(tmp.dir).openDir("memory", .{}));
 }
 
-test "BANNER is non-empty and contains nullclaw branding" {
+test "BANNER is non-empty and contains nextia branding" {
     try std.testing.expect(BANNER.len > 100);
     try std.testing.expect(std.mem.indexOf(u8, BANNER, "Zig") != null or std.mem.indexOf(u8, BANNER, "smallest") != null);
 }
@@ -5352,9 +5352,9 @@ test "fetchModels returns models for anthropic (no network)" {
         @cInclude("stdlib.h");
     });
 
-    const env_name = try std.testing.allocator.dupeZ(u8, "NULLCLAW_HOME");
+    const env_name = try std.testing.allocator.dupeZ(u8, "NEXTIA_HOME");
     defer std.testing.allocator.free(env_name);
-    const previous_home = std_compat.process.getEnvVarOwned(std.testing.allocator, "NULLCLAW_HOME") catch |err| switch (err) {
+    const previous_home = std_compat.process.getEnvVarOwned(std.testing.allocator, "NEXTIA_HOME") catch |err| switch (err) {
         error.EnvironmentVariableNotFound => null,
         else => return err,
     };
@@ -5373,7 +5373,7 @@ test "fetchModels returns models for anthropic (no network)" {
     defer tmp.cleanup();
     const base = try @import("compat").fs.Dir.wrap(tmp.dir).realpathAlloc(std.testing.allocator, ".");
     defer std.testing.allocator.free(base);
-    const test_home = try std_compat.fs.path.join(std.testing.allocator, &.{ base, "nullclaw-home" });
+    const test_home = try std_compat.fs.path.join(std.testing.allocator, &.{ base, "nextia-home" });
     defer std.testing.allocator.free(test_home);
     const test_home_z = try std.testing.allocator.dupeZ(u8, test_home);
     defer std.testing.allocator.free(test_home_z);

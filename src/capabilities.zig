@@ -28,10 +28,14 @@ const core_tool_names = [_][]const u8{
     "schedule",
     "spawn",
     "sqlite_query",
+    "user_profile_get",
+    "user_profile_save",
+    "tool_audit_query",
 };
 
 const optional_tool_names = [_][]const u8{
     "http_request",
+    "weather",
     "browser",
     "screenshot",
     "composio",
@@ -67,6 +71,7 @@ fn runtimeHasTool(runtime_tools: ?[]const Tool, name: []const u8) bool {
 
 fn optionalToolEnabledByConfig(cfg: *const Config, name: []const u8) bool {
     if (std.mem.eql(u8, name, "http_request")) return cfg.http_request.enabled;
+    if (std.mem.eql(u8, name, "weather")) return cfg.http_request.enabled;
     if (std.mem.eql(u8, name, "browser")) return cfg.browser.enabled;
     if (std.mem.eql(u8, name, "screenshot")) return cfg.browser.enabled;
     if (std.mem.eql(u8, name, "composio")) return cfg.composio.enabled and cfg.composio.api_key != null;

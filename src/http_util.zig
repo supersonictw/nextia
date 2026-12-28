@@ -1793,7 +1793,7 @@ test "credentialed curl argv validation rejects token query" {
 test "credentialed curl args route to std http fallback" {
     try std.testing.expect(hasCredentialedCurlArgs("https://example.com/v1", &.{"Authorization: Bearer test-token"}));
     try std.testing.expect(hasCredentialedCurlArgs("https://example.com/v1?access_token=test-token", &.{}));
-    try std.testing.expect(!hasCredentialedCurlArgs("https://example.com/v1", &.{"User-Agent: nullclaw-test"}));
+    try std.testing.expect(!hasCredentialedCurlArgs("https://example.com/v1", &.{"User-Agent: nextia-test"}));
 }
 
 // Regression: aarch64-linux-android (Termux) — std.http.Client cannot complete
@@ -2425,7 +2425,7 @@ test "prepareCurlHeaderArg rejects newline injection" {
 }
 
 test "credentialed curl argv validation permits non-secret headers" {
-    try validateNoCredentialedCurlArgs("https://example.com/v1", &.{"User-Agent: nullclaw-test"});
+    try validateNoCredentialedCurlArgs("https://example.com/v1", &.{"User-Agent: nextia-test"});
 }
 
 test "buildSafeResolveEntryForRemoteUrl allows explicit local host without pinning" {

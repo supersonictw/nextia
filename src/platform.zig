@@ -142,12 +142,12 @@ pub fn getShellFlag() []const u8 {
 // ── Tests ────────────────────────────────────────────────────────
 
 test "getEnvOrNull returns null for missing var" {
-    try std.testing.expect(getEnvOrNull(std.testing.allocator, "NULLCLAW_NONEXISTENT_VAR_12345") == null);
+    try std.testing.expect(getEnvOrNull(std.testing.allocator, "NEXTIA_NONEXISTENT_VAR_12345") == null);
 }
 
 test "setProcessEnv updates and clears process env var" {
     const allocator = std.testing.allocator;
-    const name = "NULLCLAW_PLATFORM_TEST_ENV";
+    const name = "NEXTIA_PLATFORM_TEST_ENV";
     const previous = getEnvOrNull(allocator, name);
     defer if (previous) |value| allocator.free(value);
     defer setProcessEnv(allocator, name, previous) catch @panic("failed to restore platform test env");
@@ -165,7 +165,7 @@ test "setProcessEnv updates and clears process env var" {
 
 test "TestEnvGuard restores inherited values" {
     const allocator = std.testing.allocator;
-    const name = "NULLCLAW_PLATFORM_GUARD_TEST_ENV";
+    const name = "NEXTIA_PLATFORM_GUARD_TEST_ENV";
     var outer = try TestEnvGuard.capture(allocator, &.{name});
     defer outer.deinit();
 

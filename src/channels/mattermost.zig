@@ -801,7 +801,7 @@ pub const MattermostChannel = struct {
         const counter = self.tmp_counter.fetchAdd(1, .monotonic) + 1;
         const path = std.fmt.allocPrint(
             self.allocator,
-            "{s}/nullclaw_mattermost_{d}_{d}.bin",
+            "{s}/nextia_mattermost_{d}_{d}.bin",
             .{ tmp_dir, std_compat.time.timestamp(), counter },
         ) catch return null;
         errdefer self.allocator.free(path);
@@ -1219,7 +1219,7 @@ test "mattermost chatmode oncall requires mention in non-direct chats" {
     });
     ch.setBus(&eb);
 
-    ch.bot_username = try alloc.dupe(u8, "nullclaw");
+    ch.bot_username = try alloc.dupe(u8, "nextia");
     defer {
         if (ch.bot_username) |u| alloc.free(u);
         ch.bot_username = null;

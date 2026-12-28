@@ -44,9 +44,9 @@ RUN --mount=type=cache,target=/root/.cache/zig \
 FROM busybox:1.38 AS config
 
 # Keep config.json at the volume root so existing compose volumes remain readable.
-RUN mkdir -p /nullclaw-data/workspace
+RUN mkdir -p /nextia-data/workspace
 
-RUN cat > /nullclaw-data/config.json << 'EOF'
+RUN cat > /nextia-data/config.json << 'EOF'
 {
   "agents": {
     "defaults": {
@@ -70,32 +70,32 @@ EOF
 
 # Default runtime runs as non-root (uid/gid 65534).
 # Keep writable ownership for HOME/workspace in safe mode.
-RUN chown -R 65534:65534 /nullclaw-data
+RUN chown -R 65534:65534 /nextia-data
 
 # ── Stage 3: Runtime Base (shared) ────────────────────────────
 FROM alpine:3.24 AS release-base
 
-LABEL org.opencontainers.image.source=https://github.com/nullclaw/nullclaw
+LABEL org.opencontainers.image.source=https://github.com/supersonictw/nextia
 
 RUN apk add --no-cache ca-certificates curl git tzdata
 
-COPY --from=builder /app/zig-out/bin/nullclaw /usr/local/bin/nullclaw
-COPY --from=config /nullclaw-data /nullclaw-data
-RUN chown -R 65534:65534 /nullclaw-data
+COPY --from=builder /app/zig-out/bin/nextia /usr/local/bin/nextia
+COPY --from=config /nextia-data /nextia-data
+RUN chown -R 65534:65534 /nextia-data
 
-ENV NULLCLAW_WORKSPACE=/nullclaw-data/workspace
-ENV NULLCLAW_HOME=/nullclaw-data
-ENV HOME=/nullclaw-data
+ENV NEXTIA_WORKSPACE=/nextia-data/workspace
+ENV NEXTIA_HOME=/nextia-data
+ENV HOME=/nextia-data
 ENV SHELL=/bin/sh
-ENV NULLCLAW_GATEWAY_PORT=3000
+ENV NEXTIA_GATEWAY_PORT=3000
 
-WORKDIR /nullclaw-data
+WORKDIR /nextia-data
 EXPOSE 3000
-ENTRYPOINT ["nullclaw"]
+ENTRYPOINT ["nextia"]
 CMD ["gateway", "--port", "3000", "--host", "::"]
 
 # Optional autonomous mode (explicit opt-in):
-#   make build DOCKER_TARGET=release-root IMAGE=nullclaw:root
+#   make build DOCKER_TARGET=release-root IMAGE=nextia:root
 FROM release-base AS release-root
 USER 0:0
 

@@ -17,7 +17,7 @@ trap 'exit 1' HUP INT TERM
 check_home() {
     docker run --rm "$@" --entrypoint sh "$image" -ec '
         test "$(id -u)" = 65534
-        test "$HOME" = "$NULLCLAW_HOME"
+        test "$HOME" = "$NEXTIA_HOME"
         test -r "$HOME/config.json"
         test -d "$HOME/workspace"
         mkdir "$HOME/.home-permissions-test"
@@ -29,5 +29,5 @@ check_home() {
 
 check_home
 volume=$(docker volume create)
-check_home --mount "type=volume,source=$volume,target=/nullclaw-data"
+check_home --mount "type=volume,source=$volume,target=/nextia-data"
 echo "Docker HOME permissions passed for the image and a fresh named volume"

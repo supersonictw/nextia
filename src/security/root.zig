@@ -9,6 +9,7 @@
 //! - RateTracker: sliding-window rate limiting (used by SecurityPolicy)
 
 pub const audit = @import("audit.zig");
+pub const confirmation = @import("confirmation.zig");
 pub const botframework_auth = @import("botframework_auth.zig");
 pub const policy = @import("policy.zig");
 pub const pairing = @import("pairing.zig");
@@ -39,6 +40,7 @@ pub const CommandRiskLevel = policy.CommandRiskLevel;
 pub const SecurityPolicy = policy.SecurityPolicy;
 
 pub const PairingGuard = pairing.PairingGuard;
+pub const ConfirmationManager = confirmation.ConfirmationManager;
 pub const constantTimeEq = pairing.constantTimeEq;
 pub const isPublicBind = pairing.isPublicBind;
 pub const isYoloGatewayAllowed = pairing.isYoloGatewayAllowed;

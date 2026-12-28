@@ -20,14 +20,14 @@ concurrency:
 
 jobs:
   nightly:
-    uses: nullclaw/nullbuilder/.github/workflows/zig-nightly.yml@v1
+    uses: nextia/nullbuilder/.github/workflows/zig-nightly.yml@v1
     permissions:
       actions: read
       contents: write
     with:
-      binary_name: nullclaw
-      artifact_prefix: nullclaw
+      binary_name: nextia
+      artifact_prefix: nextia
       publish_release: true
       release_tag: nightly
-      release_title: NullClaw Nightly
+      release_title: Nextia Nightly
       force: ${{ inputs.force || false }}

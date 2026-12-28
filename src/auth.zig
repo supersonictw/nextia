@@ -903,10 +903,10 @@ test "Allocating writer deinit frees full buffer — no invalid free on sub-slic
 }
 
 test "credentialFilePathFromConfigDir appends auth.json" {
-    const path = try credentialFilePathFromConfigDir(std.testing.allocator, "/tmp/nullclaw-home");
+    const path = try credentialFilePathFromConfigDir(std.testing.allocator, "/tmp/nextia-home");
     defer std.testing.allocator.free(path);
 
-    const expected = try std_compat.fs.path.join(std.testing.allocator, &.{ "/tmp/nullclaw-home", "auth.json" });
+    const expected = try std_compat.fs.path.join(std.testing.allocator, &.{ "/tmp/nextia-home", "auth.json" });
     defer std.testing.allocator.free(expected);
 
     try std.testing.expectEqualStrings(expected, path);

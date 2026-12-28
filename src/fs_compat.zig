@@ -131,7 +131,7 @@ pub fn writeFileAtomicSecure(path: []const u8, contents: []const u8) !void {
     while (attempt < 16) : (attempt += 1) {
         tmp_name = std.fmt.bufPrint(
             &tmp_name_buf,
-            ".nullclaw-secure-{x}.tmp",
+            ".nextia-secure-{x}.tmp",
             .{std_compat.crypto.random.int(u64)},
         ) catch return error.NameTooLong;
         tmp_file_opt = parent_dir.createFile(tmp_name, .{
@@ -212,7 +212,7 @@ pub fn writeFileAtomicSecureNoReplace(path: []const u8, contents: []const u8) !S
     while (attempt < 16) : (attempt += 1) {
         tmp_name = std.fmt.bufPrint(
             &tmp_name_buf,
-            ".nullclaw-secure-{x}.tmp",
+            ".nextia-secure-{x}.tmp",
             .{std_compat.crypto.random.int(u64)},
         ) catch return error.NameTooLong;
         tmp_file_opt = parent_dir.createFile(tmp_name, .{
@@ -327,7 +327,7 @@ test "writeFileAtomicSecure removes temporary file after rename failure" {
     defer dir.close();
     var iter = dir.iterate();
     while (try iter.next()) |entry| {
-        try std.testing.expect(!std.mem.startsWith(u8, entry.name, ".nullclaw-secure-"));
+        try std.testing.expect(!std.mem.startsWith(u8, entry.name, ".nextia-secure-"));
     }
 }
 
@@ -356,7 +356,7 @@ test "writeFileAtomicSecureNoReplace preserves existing file and removes candida
     defer dir.close();
     var iter = dir.iterate();
     while (try iter.next()) |entry| {
-        try std.testing.expect(!std.mem.startsWith(u8, entry.name, ".nullclaw-secure-"));
+        try std.testing.expect(!std.mem.startsWith(u8, entry.name, ".nextia-secure-"));
     }
 }
 

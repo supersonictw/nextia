@@ -1,7 +1,7 @@
 .{
-    .name = .nullclaw,
+    .name = .nextia,
     .version = "2026.5.29",
-    .fingerprint = 0xe73e13d1c95956c2,
+    .fingerprint = 0xa117fe6bf120b3ff,
     .minimum_zig_version = "0.16.0",
     .dependencies = .{
         .sqlite3 = .{

@@ -11,9 +11,9 @@ permissions:
 
 jobs:
   zig:
-    uses: nullclaw/nullbuilder/.github/workflows/zig-ci.yml@v1
+    uses: nextia/nullbuilder/.github/workflows/zig-ci.yml@v1
     permissions:
       contents: read
     with:
-      binary_name: nullclaw
-      artifact_prefix: nullclaw
+      binary_name: nextia
+      artifact_prefix: nextia

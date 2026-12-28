@@ -27,6 +27,7 @@ const Memory = memory_mod.Memory;
 const governance = @import("governance.zig");
 const redaction = @import("redaction.zig");
 const util = @import("util.zig");
+const user_profiles = @import("user_profiles.zig");
 const onboard = @import("onboard.zig");
 const bootstrap_mod = @import("bootstrap/root.zig");
 const observability = @import("observability.zig");
@@ -36,7 +37,9 @@ const tools_mod = @import("tools/root.zig");
 const cron_mod = @import("cron.zig");
 const cron_add_mod = @import("tools/cron_add.zig");
 const Tool = tools_mod.Tool;
-const SecurityPolicy = @import("security/policy.zig").SecurityPolicy;
+const security = @import("security/root.zig");
+const channels_root = @import("channels/root.zig");
+const SecurityPolicy = security.SecurityPolicy;
 const streaming = @import("streaming.zig");
 const thread_stacks = @import("thread_stacks.zig");
 const cost_mod = @import("cost.zig");
@@ -332,6 +335,8 @@ pub const SessionManager = struct {
     verified_bindings: std.StringHashMapUnmanaged(VerifiedBinding),
     used_claim_nonces: std.StringHashMapUnmanaged(i64),
     claim_attempts: std.StringHashMapUnmanaged(ClaimAttempt),
+    confirmation_mgr: security.ConfirmationManager,
+    recap_mgr: agent_mod.recap.RecapManager,
 
     pub fn init(
         allocator: Allocator,
@@ -377,6 +382,8 @@ pub const SessionManager = struct {
             .verified_bindings = .{},
             .used_claim_nonces = .{},
             .claim_attempts = .{},
+            .confirmation_mgr = security.ConfirmationManager.init(allocator),
+            .recap_mgr = agent_mod.recap.RecapManager.init(allocator),
             .cost_tracker = if (config.cost.enabled) cost_mod.CostTracker.init(allocator, config.workspace_dir, config.cost.enabled, config.cost.daily_limit_usd, config.cost.monthly_limit_usd, config.cost.warn_at_percent) else null,
         };
         manager.loadClaimState();
@@ -384,6 +391,8 @@ pub const SessionManager = struct {
     }
 
     pub fn deinit(self: *SessionManager) void {
+        self.confirmation_mgr.deinit();
+        self.recap_mgr.deinit();
         if (self.cost_tracker) |*tracker| tracker.deinit();
         var it = self.sessions.iterator();
         while (it.next()) |entry| {
@@ -1212,6 +1221,98 @@ pub const SessionManager = struct {
         }
     }
 
+    fn setTurnPersonalizationContext(
+        tools: []const Tool,
+        effective_user_id: ?[]const u8,
+        is_group: bool,
+        profiles_db_path: ?[]const u8,
+    ) void {
+        for (tools) |tool| {
+            const name = tool.name();
+            if (std.mem.eql(u8, name, "user_profile_get")) {
+                const t: *tools_mod.user_profile.UserProfileGetTool = @ptrCast(@alignCast(tool.ptr));
+                t.setContext(effective_user_id, is_group, profiles_db_path);
+            } else if (std.mem.eql(u8, name, "user_profile_save")) {
+                const t: *tools_mod.user_profile.UserProfileSaveTool = @ptrCast(@alignCast(tool.ptr));
+                t.setContext(effective_user_id, is_group, profiles_db_path);
+            } else if (std.mem.eql(u8, name, "weather")) {
+                const t: *tools_mod.weather.WeatherTool = @ptrCast(@alignCast(tool.ptr));
+                t.setContext(effective_user_id, is_group, profiles_db_path);
+            } else if (std.mem.eql(u8, name, "tool_audit_query")) {
+                const t: *tools_mod.tool_audit.ToolAuditQueryTool = @ptrCast(@alignCast(tool.ptr));
+                t.setContext(effective_user_id, profiles_db_path);
+            }
+        }
+    }
+
+    pub const BackgroundDeliveryMode = enum {
+        mid_run_inject,
+        proactive_wakeup,
+        defer_to_next_turn,
+    };
+
+    /// Decide how a background completion (subagent / cron) should be delivered
+    /// to `session_key` on `channel_name`.
+    pub fn decideBackgroundDelivery(
+        self: *SessionManager,
+        session_key: []const u8,
+        channel_name: []const u8,
+    ) BackgroundDeliveryMode {
+        self.mutex.lock();
+        const running = if (self.sessions.get(session_key)) |s|
+            s.turn_running.load(.acquire)
+        else
+            false;
+        self.mutex.unlock();
+
+        if (running) return .mid_run_inject;
+        if (channels_root.supportsProactiveWakeup(channel_name)) return .proactive_wakeup;
+        return .defer_to_next_turn;
+    }
+
+    /// Resolve a HITL confirmation callback (`hitl:approve:<tok>`, `hitl:reject:<tok>`,
+    /// `/approve <tok>`, `/reject <tok>`) with strict `(session_key, user_id)` binding.
+    pub fn handleConfirmationCallback(
+        self: *SessionManager,
+        allocator: Allocator,
+        session_key: []const u8,
+        user_id: []const u8,
+        callback_data: []const u8,
+    ) security.confirmation.ResolveError!?security.confirmation.Resolution {
+        const parsed = security.confirmation.parseCallbackData(callback_data) orelse return null;
+        return try self.confirmation_mgr.resolve(allocator, parsed.token, session_key, user_id, parsed.approved);
+    }
+
+    fn resolveProfilesDbPath(self: *SessionManager, allocator: Allocator) ?[]u8 {
+        const dir = std_compat.fs.path.dirname(self.config.config_path) orelse return null;
+        return std_compat.fs.path.join(allocator, &.{ dir, "user_profiles.db" }) catch null;
+    }
+
+    fn resolveTurnEffectiveUserId(
+        self: *SessionManager,
+        allocator: Allocator,
+        session_key: []const u8,
+        conversation_context: ?ConversationContext,
+    ) ![]u8 {
+        const canonical: ?[]const u8 = blk: {
+            if (conversation_context) |cc| {
+                const ch = cc.channel orelse break :blk null;
+                const acc = cc.account_id orelse "default";
+                const peer = cc.sender_id orelse cc.peer_id orelse break :blk null;
+                const bkey = std.fmt.allocPrint(allocator, "{s}:{s}:{s}", .{ ch, acc, peer }) catch break :blk null;
+                defer allocator.free(bkey);
+                self.mutex.lock();
+                defer self.mutex.unlock();
+                if (self.verified_bindings.get(bkey)) |binding| {
+                    break :blk allocator.dupe(u8, binding.canonical_user_id) catch null;
+                }
+            }
+            break :blk null;
+        };
+        defer if (canonical) |c_id| allocator.free(c_id);
+        return user_profiles.resolveEffectiveUserId(allocator, canonical, conversation_context, session_key);
+    }
+
     fn shouldUseDedicatedRuntime(self: *SessionManager, agent_id: []const u8, named_agent: ?NamedAgentConfig) bool {
         if (named_agent) |cfg| {
             if (cfg.workspace_path != null) return true;
@@ -1833,6 +1934,42 @@ pub const SessionManager = struct {
         session.agent.conversation_context = conversation_context;
         defer session.agent.conversation_context = null;
         setTurnToolContext(session.agent.tools, session_key, conversation_context);
+
+        const turn_is_group = if (conversation_context) |cc| (cc.is_group orelse false) else false;
+        const turn_effective_user_id = self.resolveTurnEffectiveUserId(self.allocator, session_key, conversation_context) catch null;
+        defer if (turn_effective_user_id) |uid| self.allocator.free(uid);
+        const turn_profiles_db_path = self.resolveProfilesDbPath(self.allocator);
+        defer if (turn_profiles_db_path) |p| self.allocator.free(p);
+
+        setTurnPersonalizationContext(session.agent.tools, turn_effective_user_id, turn_is_group, turn_profiles_db_path);
+        defer setTurnPersonalizationContext(session.agent.tools, null, false, null);
+
+        var turn_profile_xml: ?[]u8 = null;
+        defer if (turn_profile_xml) |xml| self.allocator.free(xml);
+        if (turn_effective_user_id) |uid| {
+            if (turn_profiles_db_path) |db_path| {
+                const db_exists = blk: {
+                    std_compat.fs.accessAbsolute(db_path, .{}) catch break :blk false;
+                    break :blk true;
+                };
+                if (db_exists) {
+                    if (self.allocator.dupeZ(u8, db_path)) |db_path_z| {
+                        defer self.allocator.free(db_path_z);
+                        if (user_profiles.UserProfileStore.init(db_path_z)) |store_val| {
+                            var store = store_val;
+                            defer store.deinit();
+                            if (store.get(self.allocator, uid) catch null) |prof_val| {
+                                var prof = prof_val;
+                                defer prof.deinit(self.allocator);
+                                turn_profile_xml = user_profiles.formatEphemeralProfileXml(self.allocator, prof.asView(), turn_is_group) catch null;
+                            }
+                        } else |_| {}
+                    } else |_| {}
+                }
+            }
+        }
+        session.agent.ephemeral_user_profile_xml = turn_profile_xml;
+        defer session.agent.ephemeral_user_profile_xml = null;
 
         const prev_stream_callback = session.agent.stream_callback;
         const prev_stream_ctx = session.agent.stream_ctx;
@@ -4474,7 +4611,7 @@ test "processMessageStreaming drains pending mid-turn injection into provider me
     try testing.expectEqual(@as(usize, 1), provider.chat_calls);
     try testing.expectEqual(@as(usize, 2), provider.user_count);
     try testing.expectEqualStrings("initial", provider.userMessage(0));
-    try testing.expectEqualStrings("mid turn", provider.userMessage(1));
+    try testing.expect(std.mem.startsWith(u8, provider.userMessage(1), "mid turn"));
     const session = try sm.getOrCreate(session_key);
     try testing.expect(!session.hasInjection());
 }
@@ -4513,14 +4650,15 @@ test "processMessageStreaming drains late injection before completing turn" {
     try testing.expectEqual(@as(usize, 2), provider.chat_calls);
     try testing.expectEqual(@as(usize, 2), provider.user_count);
     try testing.expectEqualStrings("initial", provider.userMessage(0));
-    try testing.expectEqualStrings("late message", provider.userMessage(1));
+    try testing.expect(std.mem.startsWith(u8, provider.userMessage(1), "late message"));
     try testing.expect(!session.hasInjection());
     try testing.expectEqual(@as(u64, 1), session.turn_count);
 }
 
 test "processMessage refreshes system prompt when conversation context is cleared" {
     var mock = MockProvider{ .response = "ok" };
-    const cfg = testConfig();
+    var cfg = testConfig();
+    cfg.agent.preserve_prefix_cache = false;
     var sm = testSessionManager(testing.allocator, &mock, &cfg);
     defer sm.deinit();
 
@@ -4549,6 +4687,84 @@ test "processMessage refreshes system prompt when conversation context is cleare
     const sys2 = session.agent.history.items[0].content;
     try testing.expect(std.mem.indexOf(u8, sys2, "## Conversation Context") == null);
     try testing.expect(std.mem.indexOf(u8, sys2, sender_uuid) == null);
+}
+
+test "processMessage preserves immutable system prompt when preserve_prefix_cache is enabled" {
+    var mock = MockProvider{ .response = "ok" };
+    const cfg = testConfig();
+    try testing.expect(cfg.agent.preserve_prefix_cache);
+    var sm = testSessionManager(testing.allocator, &mock, &cfg);
+    defer sm.deinit();
+
+    const ctx1: ?ConversationContext = .{
+        .channel = "line",
+        .sender_id = "U_alice",
+        .group_id = "C_group_1",
+        .is_group = true,
+    };
+    const resp1 = try sm.processMessage("pcache:group", "hi from alice", ctx1);
+    defer testing.allocator.free(resp1);
+
+    const session = try sm.getOrCreate("pcache:group");
+    const sys1 = try testing.allocator.dupe(u8, session.agent.history.items[0].content);
+    defer testing.allocator.free(sys1);
+
+    try testing.expect(std.mem.indexOf(u8, sys1, "## Conversation Context") == null);
+    try testing.expect(std.mem.indexOf(u8, sys1, "## Current Date & Time") == null);
+
+    const ctx2: ?ConversationContext = .{
+        .channel = "line",
+        .sender_id = "U_bob",
+        .group_id = "C_group_1",
+        .is_group = true,
+    };
+    const resp2 = try sm.processMessage("pcache:group", "hi from bob", ctx2);
+    defer testing.allocator.free(resp2);
+
+    try testing.expectEqualStrings(sys1, session.agent.history.items[0].content);
+}
+
+test "decideBackgroundDelivery routes mid-run, proactive wakeup, and deferred line" {
+    var mock = MockProvider{ .response = "ok" };
+    const cfg = testConfig();
+    var sm = testSessionManager(testing.allocator, &mock, &cfg);
+    defer sm.deinit();
+
+    const s_dc = try sm.getOrCreate("discord:ch1");
+    try testing.expectEqual(SessionManager.BackgroundDeliveryMode.proactive_wakeup, sm.decideBackgroundDelivery("discord:ch1", "discord"));
+    try testing.expectEqual(SessionManager.BackgroundDeliveryMode.defer_to_next_turn, sm.decideBackgroundDelivery("line:u1", "line"));
+
+    s_dc.turn_running.store(true, .release);
+    defer s_dc.turn_running.store(false, .release);
+    try testing.expectEqual(SessionManager.BackgroundDeliveryMode.mid_run_inject, sm.decideBackgroundDelivery("discord:ch1", "discord"));
+}
+
+test "handleConfirmationCallback resolves owner approval and rejects unauthorized user" {
+    var mock = MockProvider{ .response = "ok" };
+    const cfg = testConfig();
+    var sm = testSessionManager(testing.allocator, &mock, &cfg);
+    defer sm.deinit();
+
+    var created = try sm.confirmation_mgr.create("line:g1", "user_alice", "shell", "{\"command\":\"ls\"}", 300);
+    defer created.deinit(testing.allocator);
+
+    const approve_cb = try std.fmt.allocPrint(testing.allocator, "hitl:approve:{s}", .{created.token});
+    defer testing.allocator.free(approve_cb);
+
+    try testing.expectError(
+        security.confirmation.ResolveError.UnauthorizedUser,
+        sm.handleConfirmationCallback(testing.allocator, "line:g1", "user_bob", approve_cb),
+    );
+
+    const res = (try sm.handleConfirmationCallback(testing.allocator, "line:g1", "user_alice", approve_cb)).?;
+    switch (res) {
+        .approved => |act_val| {
+            var act = act_val;
+            defer act.deinit(testing.allocator);
+            try testing.expectEqualStrings("shell", act.tool_name);
+        },
+        .rejected => return error.TestUnexpectedResult,
+    }
 }
 
 test "setTurnToolContext prefers delivery chat target over direct peer session id" {
@@ -4951,7 +5167,7 @@ test "processMessage bare /new persists fresh-session turn across reload" {
 }
 
 test "processMessage bare /reset with mention persists fresh-session turn across reload" {
-    try expectResetTurnPersistsFreshSession("/reset@nullclaw_bot:");
+    try expectResetTurnPersistsFreshSession("/reset@nextia_bot:");
 }
 
 test "processMessage slash-prefixed prompt that is not a local command persists across reload" {

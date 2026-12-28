@@ -1187,6 +1187,26 @@ test "Channel message operations dispatch through vtable" {
     try std.testing.expectEqualStrings("m-4", mock.read_message_id.?);
 }
 
+/// Return true if `channel_name` supports proactive push wakeup for idle
+/// background completions (e.g. Discord, Telegram, Slack). Channels with
+/// replyToken-only or costly push semantics (such as LINE, CLI, MCP) return
+/// false so background updates are deferred until the user's next turn.
+pub fn supportsProactiveWakeup(channel_name: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(channel_name, "discord") or
+        std.ascii.eqlIgnoreCase(channel_name, "telegram") or
+        std.ascii.eqlIgnoreCase(channel_name, "slack") or
+        std.ascii.eqlIgnoreCase(channel_name, "matrix") or
+        std.ascii.eqlIgnoreCase(channel_name, "mattermost") or
+        std.ascii.eqlIgnoreCase(channel_name, "web");
+}
+
+test "supportsProactiveWakeup allows push channels and defers line/cli" {
+    try std.testing.expect(supportsProactiveWakeup("discord"));
+    try std.testing.expect(supportsProactiveWakeup("Telegram"));
+    try std.testing.expect(!supportsProactiveWakeup("line"));
+    try std.testing.expect(!supportsProactiveWakeup("cli"));
+}
+
 test {
     @import("std").testing.refAllDecls(@This());
 }

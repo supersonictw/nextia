@@ -1,6 +1,7 @@
 const std = @import("std");
 const root = @import("root.zig");
 const config_types = @import("../config_types.zig");
+const json_util = @import("../json_util.zig");
 const builtin = @import("builtin");
 const std_compat = @import("compat");
 
@@ -103,6 +104,83 @@ pub fn resetReplyTokenCacheForTest() void {
     g_reply_cache_mu.lock();
     defer g_reply_cache_mu.unlock();
     g_reply_cache_count = 0;
+}
+
+pub const LinePostbackAction = struct {
+    label: []const u8,
+    data: []const u8,
+};
+
+/// Build a LINE Messaging API Confirm Template reply body using Postback Actions
+/// (used for HITL approve/reject prompts without relying on `!cmd` text messages).
+pub fn buildConfirmTemplateBody(
+    allocator: std.mem.Allocator,
+    reply_token: []const u8,
+    alt_text: []const u8,
+    prompt_text: []const u8,
+    approve_label: []const u8,
+    approve_data: []const u8,
+    reject_label: []const u8,
+    reject_data: []const u8,
+) ![]u8 {
+    var body: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer body.deinit(allocator);
+    try body.appendSlice(allocator, "{\"replyToken\":");
+    try json_util.appendJsonString(&body, allocator, reply_token);
+    try body.appendSlice(allocator, ",\"messages\":[{\"type\":\"template\",\"altText\":");
+    try json_util.appendJsonString(&body, allocator, alt_text);
+    try body.appendSlice(allocator, ",\"template\":{\"type\":\"confirm\",\"text\":");
+    try json_util.appendJsonString(&body, allocator, prompt_text);
+    try body.appendSlice(allocator, ",\"actions\":[{\"type\":\"postback\",\"label\":");
+    try json_util.appendJsonString(&body, allocator, approve_label);
+    try body.appendSlice(allocator, ",\"data\":");
+    try json_util.appendJsonString(&body, allocator, approve_data);
+    try body.appendSlice(allocator, "},{\"type\":\"postback\",\"label\":");
+    try json_util.appendJsonString(&body, allocator, reject_label);
+    try body.appendSlice(allocator, ",\"data\":");
+    try json_util.appendJsonString(&body, allocator, reject_data);
+    try body.appendSlice(allocator, "}]}}]}");
+    return body.toOwnedSlice(allocator);
+}
+
+/// Build a LINE Messaging API Buttons Template reply body using Postback Actions
+/// (up to 4 actions per LINE API specification).
+pub fn buildButtonsTemplateBody(
+    allocator: std.mem.Allocator,
+    reply_token: []const u8,
+    alt_text: []const u8,
+    title: ?[]const u8,
+    prompt_text: []const u8,
+    actions: []const LinePostbackAction,
+) ![]u8 {
+    var body: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer body.deinit(allocator);
+    try body.appendSlice(allocator, "{\"replyToken\":");
+    try json_util.appendJsonString(&body, allocator, reply_token);
+    try body.appendSlice(allocator, ",\"messages\":[{\"type\":\"template\",\"altText\":");
+    try json_util.appendJsonString(&body, allocator, alt_text);
+    try body.appendSlice(allocator, ",\"template\":{\"type\":\"buttons\",");
+    if (title) |t| {
+        if (t.len > 0) {
+            try body.appendSlice(allocator, "\"title\":");
+            try json_util.appendJsonString(&body, allocator, t);
+            try body.append(allocator, ',');
+        }
+    }
+    try body.appendSlice(allocator, "\"text\":");
+    try json_util.appendJsonString(&body, allocator, prompt_text);
+    try body.appendSlice(allocator, ",\"actions\":[");
+    const count = @min(actions.len, 4);
+    for (actions[0..count], 0..) |act, idx| {
+        if (idx > 0) try body.append(allocator, ',');
+        try body.appendSlice(allocator, "{\"type\":\"postback\",\"label\":");
+        try json_util.appendJsonString(&body, allocator, act.label);
+        try body.appendSlice(allocator, ",\"data\":");
+        try json_util.appendJsonString(&body, allocator, act.data);
+        try body.append(allocator, '}');
+    }
+    try body.appendSlice(allocator, "]}}]}");
+    return body.toOwnedSlice(allocator);
 }
 
 fn buildReplyRequestBody(allocator: std.mem.Allocator, reply_token: []const u8, text: []const u8) ![]u8 {
@@ -380,7 +458,18 @@ pub const LineChannel = struct {
             var message_type: ?[]const u8 = null;
             var message_text: ?[]const u8 = null;
             var message_id: ?[]const u8 = null;
+            var postback_data: ?[]const u8 = null;
             var is_mention: bool = false;
+
+            if (std.mem.eql(u8, event_type, "postback")) {
+                if (event.object.get("postback")) |pb_val| {
+                    if (pb_val == .object) {
+                        if (pb_val.object.get("data")) |d_val| {
+                            if (d_val == .string) postback_data = d_val.string;
+                        }
+                    }
+                }
+            }
 
             if (std.mem.eql(u8, event_type, "message")) {
                 const msg_obj = event.object.get("message") orelse continue;
@@ -436,6 +525,7 @@ pub const LineChannel = struct {
                 .message_type = if (message_type) |mt| try allocator.dupe(u8, mt) else null,
                 .message_text = if (message_text) |mt| try allocator.dupe(u8, mt) else null,
                 .message_id = if (message_id) |mid| try allocator.dupe(u8, mid) else null,
+                .postback_data = if (postback_data) |pd| try allocator.dupe(u8, pd) else null,
                 .timestamp = timestamp,
                 .is_mention = is_mention,
             });
@@ -564,6 +654,7 @@ pub const LineEvent = struct {
     message_type: ?[]const u8 = null,
     message_text: ?[]const u8 = null,
     message_id: ?[]const u8 = null,
+    postback_data: ?[]const u8 = null,
     timestamp: u64 = 0,
     is_mention: bool = false,
 
@@ -585,6 +676,7 @@ pub const LineEvent = struct {
         if (self.message_type) |mt| allocator.free(mt);
         if (self.message_text) |mt| allocator.free(mt);
         if (self.message_id) |mid| allocator.free(mid);
+        if (self.postback_data) |pd| allocator.free(pd);
     }
 };
 
@@ -1254,6 +1346,57 @@ test "line parse postback event" {
     try std.testing.expectEqual(@as(usize, 1), events.len);
     try std.testing.expectEqualStrings("postback", events[0].event_type);
     try std.testing.expect(events[0].message_type == null);
+    try std.testing.expect(events[0].postback_data == null);
+}
+
+test "line parse postback event extracts postback data" {
+    const allocator = std.testing.allocator;
+    const payload =
+        \\{"events":[{"type":"postback","replyToken":"pb_tok","source":{"type":"user","userId":"Upb"},"postback":{"data":"hitl:approve:0123456789abcdef0123456789abcdef"},"timestamp":1700000000000}]}
+    ;
+
+    const events = try LineChannel.parseWebhookEvents(allocator, payload);
+    defer {
+        for (events) |*e| {
+            var ev = e.*;
+            ev.deinit(allocator);
+        }
+        allocator.free(events);
+    }
+
+    try std.testing.expectEqual(@as(usize, 1), events.len);
+    try std.testing.expectEqualStrings("hitl:approve:0123456789abcdef0123456789abcdef", events[0].postback_data.?);
+}
+
+test "line confirm and buttons template builders emit valid postback JSON" {
+    const allocator = std.testing.allocator;
+
+    const confirm_json = try buildConfirmTemplateBody(
+        allocator,
+        "rt_1",
+        "Confirm operation",
+        "Allow shell execution?",
+        "Approve",
+        "hitl:approve:0123456789abcdef0123456789abcdef",
+        "Reject",
+        "hitl:reject:0123456789abcdef0123456789abcdef",
+    );
+    defer allocator.free(confirm_json);
+    var parsed_confirm = try std.json.parseFromSlice(std.json.Value, allocator, confirm_json, .{});
+    defer parsed_confirm.deinit();
+    try std.testing.expect(std.mem.indexOf(u8, confirm_json, "\"type\":\"confirm\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, confirm_json, "\"type\":\"postback\"") != null);
+
+    const actions = [_]LinePostbackAction{
+        .{ .label = "Status", .data = "menu:status" },
+        .{ .label = "Profile", .data = "menu:profile" },
+    };
+    const buttons_json = try buildButtonsTemplateBody(allocator, "rt_2", "Menu", "Control", "Select an action", &actions);
+    defer allocator.free(buttons_json);
+    var parsed_buttons = try std.json.parseFromSlice(std.json.Value, allocator, buttons_json, .{});
+    defer parsed_buttons.deinit();
+    try std.testing.expect(std.mem.indexOf(u8, buttons_json, "\"type\":\"buttons\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, buttons_json, "menu:profile") != null);
 }
 
 test "line parseAndFilterEvents blocks unlisted user" {

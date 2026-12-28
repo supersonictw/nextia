@@ -1,36 +1,36 @@
-x-nullclaw-build: &nullclaw-build
+x-nextia-build: &nextia-build
   context: .
   dockerfile: Dockerfile
-  target: ${NULLCLAW_DOCKER_TARGET:-release}
+  target: ${NEXTIA_DOCKER_TARGET:-release}
   args:
     ZIG_VERSION: "0.16.0"
-    VERSION: ${NULLCLAW_VERSION:-dev}
+    VERSION: ${NEXTIA_VERSION:-dev}
 
 services:
   init-data:
     image: alpine:3.24
     profiles: ["agent", "gateway"]
     environment:
-      NULLCLAW_UID: "${NULLCLAW_UID:-65534}"
-      NULLCLAW_GID: "${NULLCLAW_GID:-65534}"
+      NEXTIA_UID: "${NEXTIA_UID:-65534}"
+      NEXTIA_GID: "${NEXTIA_GID:-65534}"
     command:
       - sh
       - -ec
       - |
-        case "$$NULLCLAW_UID" in (""|*[!0-9]*) echo "invalid NULLCLAW_UID" >&2; exit 1;; esac
-        case "$$NULLCLAW_GID" in (""|*[!0-9]*) echo "invalid NULLCLAW_GID" >&2; exit 1;; esac
-        mkdir -p /nullclaw-data/workspace
-        chown -R "$$NULLCLAW_UID:$$NULLCLAW_GID" /nullclaw-data
+        case "$$NEXTIA_UID" in (""|*[!0-9]*) echo "invalid NEXTIA_UID" >&2; exit 1;; esac
+        case "$$NEXTIA_GID" in (""|*[!0-9]*) echo "invalid NEXTIA_GID" >&2; exit 1;; esac
+        mkdir -p /nextia-data/workspace
+        chown -R "$$NEXTIA_UID:$$NEXTIA_GID" /nextia-data
     volumes:
-      - nullclaw-data:/nullclaw-data
-      - ./workspace:/nullclaw-data/workspace
+      - nextia-data:/nextia-data
+      - ./workspace:/nextia-data/workspace
     restart: "no"
 
   agent:
-    image: ${NULLCLAW_IMAGE:-nullclaw:local}
-    build: *nullclaw-build
+    image: ${NEXTIA_IMAGE:-nextia:local}
+    build: *nextia-build
     profiles: ["agent"]
-    user: "${NULLCLAW_UID:-65534}:${NULLCLAW_GID:-65534}"
+    user: "${NEXTIA_UID:-65534}:${NEXTIA_GID:-65534}"
     depends_on:
       init-data:
         condition: service_completed_successfully
@@ -41,33 +41,33 @@ services:
       - path: .env
         required: false
     volumes:
-      - nullclaw-data:/nullclaw-data
-      - ./workspace:/nullclaw-data/workspace
+      - nextia-data:/nextia-data
+      - ./workspace:/nextia-data/workspace
     restart: unless-stopped
 
   gateway:
-    image: ${NULLCLAW_IMAGE:-nullclaw:local}
-    build: *nullclaw-build
+    image: ${NEXTIA_IMAGE:-nextia:local}
+    build: *nextia-build
     profiles: ["gateway"]
-    user: "${NULLCLAW_UID:-65534}:${NULLCLAW_GID:-65534}"
+    user: "${NEXTIA_UID:-65534}:${NEXTIA_GID:-65534}"
     depends_on:
       init-data:
         condition: service_completed_successfully
-    command: ["gateway", "--port", "${NULLCLAW_PORT:-3210}", "--host", "0.0.0.0"]
+    command: ["gateway", "--port", "${NEXTIA_PORT:-3210}", "--host", "0.0.0.0"]
     ports:
-      - "${NULLCLAW_BIND:-127.0.0.1}:${NULLCLAW_PORT:-3210}:${NULLCLAW_PORT:-3210}"
+      - "${NEXTIA_BIND:-127.0.0.1}:${NEXTIA_PORT:-3210}:${NEXTIA_PORT:-3210}"
     env_file:
       - path: .env
         required: false
     volumes:
-      - nullclaw-data:/nullclaw-data
-      - ./workspace:/nullclaw-data/workspace
+      - nextia-data:/nextia-data
+      - ./workspace:/nextia-data/workspace
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:${NULLCLAW_PORT:-3210}/health"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:${NEXTIA_PORT:-3210}/health"]
       interval: 30s
       timeout: 5s
       retries: 3
 
 volumes:
-  nullclaw-data:
+  nextia-data:

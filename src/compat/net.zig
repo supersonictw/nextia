@@ -783,7 +783,7 @@ fn socketIsNonblocking(handle: IoNet.Socket.Handle) bool {
     return (flags & nonblocking_flag) != 0;
 }
 
-// Regression: nullclaw/nullclaw#890 -- Windows getAddressList was a localhost-only
+// Regression: nextia/nextia#890 -- Windows getAddressList was a localhost-only
 // stub returning error.UnknownHostName for any name other than exact localhost.
 // The .localhost suffix is reserved for loopback names, so resolve it locally
 // instead of relying on runner-specific Windows DNS behavior.
@@ -795,7 +795,7 @@ test "compat net getAddressList resolves localhost subdomain on windows" {
     try std.testing.expect(list.addrs[0].any.family == posix.AF.INET);
 }
 
-// Regression: nullclaw/nullclaw#890 -- Windows getAddressList was a localhost-only stub.
+// Regression: nextia/nextia#890 -- Windows getAddressList was a localhost-only stub.
 // This test guards the localhost string fast-path.
 test "compat net getAddressList localhost fast-path on windows" {
     if (builtin.os.tag != .windows) return;
@@ -805,7 +805,7 @@ test "compat net getAddressList localhost fast-path on windows" {
     try std.testing.expect(list.addrs[0].any.family == posix.AF.INET);
 }
 
-// Regression: nullclaw/nullclaw#890 -- invalid hostnames must map to
+// Regression: nextia/nextia#890 -- invalid hostnames must map to
 // error.UnknownHostName, not surface as Unexpected or a silent success.
 test "compat net getAddressList returns UnknownHostName for invalid hostname on windows" {
     if (builtin.os.tag != .windows) return;

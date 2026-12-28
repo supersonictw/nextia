@@ -36,6 +36,8 @@ const cost_mod = @import("../cost.zig");
 const cache = memory_mod.cache;
 pub const dispatcher = @import("dispatcher.zig");
 pub const compaction = @import("compaction.zig");
+pub const context_hygiene = @import("context_hygiene.zig");
+pub const recap = @import("recap.zig");
 pub const context_tokens = @import("context_tokens.zig");
 pub const max_tokens_resolver = @import("max_tokens.zig");
 pub const prompt = @import("prompt.zig");
@@ -299,6 +301,15 @@ pub const Agent = struct {
     max_history_messages: u32,
     auto_save: bool,
     compact_context: bool = true,
+    preserve_prefix_cache: bool = true,
+    max_historical_tool_chars: u32 = context_hygiene.DEFAULT_MAX_HISTORICAL_TOOL_CHARS,
+    step_budget_soft_wrapup: bool = true,
+    prompt_timezone: []const u8 = "UTC",
+    /// Transient per-turn user profile XML injected into the ephemeral tail
+    /// (owned by caller/session for the duration of the turn; never persisted).
+    ephemeral_user_profile_xml: ?[]const u8 = null,
+    /// Internal per-iteration flag set when soft step-budget wrap-up is active.
+    step_budget_wrap_up_active: bool = false,
     token_limit: u64 = 0,
     token_limit_override: ?u64 = null,
     max_tokens: u32 = max_tokens_resolver.DEFAULT_MODEL_MAX_TOKENS,
@@ -614,6 +625,10 @@ pub const Agent = struct {
             .max_history_messages = cfg.agent.max_history_messages,
             .auto_save = cfg.memory.auto_save,
             .compact_context = cfg.agent.compact_context,
+            .preserve_prefix_cache = cfg.agent.preserve_prefix_cache,
+            .max_historical_tool_chars = cfg.agent.max_historical_tool_chars,
+            .step_budget_soft_wrapup = cfg.agent.step_budget_soft_wrapup,
+            .prompt_timezone = cfg.agent.timezone,
             .token_limit = resolved_token_limit,
             .token_limit_override = token_limit_override,
             .max_tokens = resolved_max_tokens,
@@ -2002,7 +2017,7 @@ pub const Agent = struct {
             ctx.senderFingerprint()
         else
             null;
-        const conversation_context_changed = self.has_system_prompt and
+        const conversation_context_changed = !self.preserve_prefix_cache and self.has_system_prompt and
             (self.system_prompt_has_conversation_context != turn_has_conversation_context or
                 self.system_prompt_conversation_context_fingerprint != turn_conversation_context_fingerprint);
 
@@ -2024,13 +2039,14 @@ pub const Agent = struct {
                 .workspace_dir = self.workspace_dir,
                 .model_name = turn_model_name,
                 .tools = prompt_tools,
-                .timezone = if (cfg_for_prompt_ptr) |cfg_ptr| cfg_ptr.agent.timezone else "UTC",
+                .timezone = if (cfg_for_prompt_ptr) |cfg_ptr| cfg_ptr.agent.timezone else self.prompt_timezone,
                 .capabilities_section = capabilities_section,
                 .conversation_context = self.conversation_context,
                 .bootstrap_provider = self.bootstrap,
                 .identity_config = if (cfg_for_prompt_ptr) |cfg| cfg.identity else null,
                 .observer = self.observer,
                 .native_tools_enabled = prompt_native_tools_enabled,
+                .static_system_prompt = self.preserve_prefix_cache,
             });
             const active_skill_section = try commands.buildActiveSkillPromptSection(self);
             defer if (active_skill_section) |section| self.allocator.free(section);
@@ -2171,6 +2187,7 @@ pub const Agent = struct {
         var injection_followups: u32 = 0;
         var forced_follow_through_count: u32 = 0;
         var empty_response_retry_count: u32 = 0;
+        var had_tool_calls_in_turn: bool = false;
         var seen_tool_call_results: std.AutoHashMapUnmanaged(u64, CachedToolCallResult) = .empty;
         defer deinitSeenToolCallResults(self.allocator, &seen_tool_call_results);
         while (iteration < self.max_tool_iterations +| injection_followups) : (iteration += 1) {
@@ -2188,13 +2205,27 @@ pub const Agent = struct {
             const arena = iter_arena.allocator();
 
             const timer_start = std_compat.time.milliTimestamp();
+            const effective_iter_limit = self.max_tool_iterations +| injection_followups;
+            const soft_wrap_up = self.step_budget_soft_wrapup and
+                effective_iter_limit >= 2 and
+                iteration + 1 == effective_iter_limit and
+                had_tool_calls_in_turn;
+            self.step_budget_wrap_up_active = soft_wrap_up;
+            defer self.step_budget_wrap_up_active = false;
+
             const is_streaming = self.stream_callback != null and self.stream_ctx != null and self.provider.supportsStreaming();
-            const native_tools_enabled = !is_streaming and self.provider.supportsNativeTools();
+            const native_tools_enabled = !is_streaming and !soft_wrap_up and self.provider.supportsNativeTools();
             const include_reasoning = self.reasoning_mode != .off;
 
             // Filter tool specs for this turn (arena-owned; may be self.tool_specs directly if no groups).
-            const turn_tool_specs = try self.filterToolSpecsForTurn(arena, effective_user_message);
-            const priority_tool = self.priorityToolForSpecsMessage(turn_tool_specs, effective_user_message);
+            const turn_tool_specs = if (soft_wrap_up)
+                &[_]ToolSpec{}
+            else
+                try self.filterToolSpecsForTurn(arena, effective_user_message);
+            const priority_tool = if (soft_wrap_up)
+                null
+            else
+                self.priorityToolForSpecsMessage(turn_tool_specs, effective_user_message);
 
             // Build messages slice for provider (arena-owned; freed at end of iteration).
             const messages = try self.buildProviderMessagesForTurn(arena, turn_model_name, priority_tool);
@@ -2511,6 +2542,7 @@ pub const Agent = struct {
                 // Provider returned structured tool_calls — convert them
                 parsed_calls = try dispatcher.parseStructuredToolCalls(self.allocator, response.tool_calls);
                 free_parsed_calls = true;
+                if (parsed_calls.len > 0) had_tool_calls_in_turn = true;
 
                 if (parsed_calls.len == 0) {
                     // Structured calls were empty (e.g. all had empty names) — try XML fallback
@@ -2541,6 +2573,10 @@ pub const Agent = struct {
                 // For XML path, never preserve model-fabricated <tool_result> markup in history.
                 assistant_history_content = try dispatcher.stripToolResultMarkup(self.allocator, response_text);
                 free_assistant_history = true;
+            }
+
+            if (parsed_calls.len > 0) {
+                had_tool_calls_in_turn = true;
             }
 
             // Determine display text.
@@ -3674,22 +3710,46 @@ pub const Agent = struct {
         priority_tool: ?[]const u8,
     ) ![]ChatMessage {
         const raw: []ChatMessage = blk: {
-            const messages = try self.buildProviderMessages(arena, model_name);
-            const tool_name = priority_tool orelse break :blk messages;
+            var messages = try self.buildProviderMessages(arena, model_name);
 
-            var i = messages.len;
-            while (i > 0) {
-                i -= 1;
-                if (messages[i].role != .user) continue;
-                if (messages[i].content_parts != null) break :blk messages;
-
-                const with_hint = try arena.dupe(ChatMessage, messages);
-                with_hint[i].content = try std.fmt.allocPrint(
+            // 1. Compress oversized historical (prior-turn) tool outputs.
+            if (self.max_historical_tool_chars > 0) {
+                messages = try context_hygiene.compressHistoricalToolMessages(
                     arena,
-                    "[PRIORITY: Please call the {s} tool immediately] {s}",
-                    .{ tool_name, messages[i].content },
+                    messages,
+                    self.max_historical_tool_chars,
                 );
-                break :blk with_hint;
+            }
+
+            // 2. Apply optional priority-tool hint to the latest user message.
+            if (priority_tool) |tool_name| {
+                var i = messages.len;
+                while (i > 0) {
+                    i -= 1;
+                    if (messages[i].role != .user) continue;
+                    if (messages[i].content_parts != null) break;
+
+                    const with_hint = try arena.dupe(ChatMessage, messages);
+                    with_hint[i].content = try std.fmt.allocPrint(
+                        arena,
+                        "[PRIORITY: Please call the {s} tool immediately] {s}",
+                        .{ tool_name, messages[i].content },
+                    );
+                    messages = with_hint;
+                    break;
+                }
+            }
+
+            // 3. Inject ephemeral tail (volatile time, conversation context,
+            //    user profile, step-budget wrap-up) onto the tail message so
+            //    messages[0] (system prompt) stays 100% immutable for caching.
+            if (try context_hygiene.buildEphemeralTail(arena, .{
+                .timezone = if (self.preserve_prefix_cache) self.prompt_timezone else null,
+                .conversation_context = if (self.preserve_prefix_cache) self.conversation_context else null,
+                .user_profile_xml = self.ephemeral_user_profile_xml,
+                .step_budget_wrap_up = self.step_budget_wrap_up_active,
+            })) |tail| {
+                messages = try context_hygiene.appendEphemeralTail(arena, messages, tail);
             }
 
             break :blk messages;
@@ -5461,6 +5521,7 @@ test "turn bare /new routes through fresh-session prompt" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
         .total_tokens = 0,
         .has_system_prompt = true,
@@ -5537,6 +5598,7 @@ test "turn /reset with argument stays slash-only command" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
         .total_tokens = 0,
         .has_system_prompt = false,
@@ -5601,6 +5663,7 @@ test "turn retains user message on provider error" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
         .has_system_prompt = true,
     };
@@ -5679,6 +5742,7 @@ test "turn does not retry immediately on rate limit" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
         .has_system_prompt = true,
     };
@@ -5753,6 +5817,7 @@ test "turn still retries non-rate-limited provider failures once" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
         .has_system_prompt = true,
     };
@@ -5903,7 +5968,7 @@ test "slash /status returns agent info" {
     const response = (try agent.handleSlashCommand("/status")).?;
     defer allocator.free(response);
 
-    try std.testing.expect(std.mem.indexOf(u8, response, "🌊 NullClaw ") != null);
+    try std.testing.expect(std.mem.indexOf(u8, response, "🌊 Nextia ") != null);
     try std.testing.expect(std.mem.indexOf(u8, response, "test-model") != null);
     try std.testing.expect(std.mem.indexOf(u8, response, "42") != null);
 }
@@ -5918,7 +5983,7 @@ test "slash /status can render without emojis" {
     defer allocator.free(response);
 
     try std.testing.expect(std.mem.indexOf(u8, response, "🌊") == null);
-    try std.testing.expect(std.mem.indexOf(u8, response, "NullClaw") != null);
+    try std.testing.expect(std.mem.indexOf(u8, response, "Nextia") != null);
     try std.testing.expect(std.mem.indexOf(u8, response, "Model:") != null);
     try std.testing.expect(std.mem.indexOf(u8, response, "🧠") == null);
 }
@@ -5975,7 +6040,7 @@ test "slash /model with telegram bot mention switches model" {
     defer agent.deinit();
     agent.max_tokens = 111;
 
-    const response = (try agent.handleSlashCommand("/model@nullclaw_bot qianfan/custom-model")).?;
+    const response = (try agent.handleSlashCommand("/model@nextia_bot qianfan/custom-model")).?;
     defer allocator.free(response);
 
     try std.testing.expect(std.mem.indexOf(u8, response, "qianfan/custom-model") != null);
@@ -6943,6 +7008,7 @@ test "slash /approve executes pending bash command" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
     };
     defer agent.deinit();
@@ -7031,12 +7097,13 @@ test "slash /approve re-runs a medium-risk bash command instead of re-blocking i
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
         .policy = &policy,
     };
     defer agent.deinit();
 
-    const pending_resp = (try agent.handleSlashCommand("/bash touch nullclaw-900-test.txt")).?;
+    const pending_resp = (try agent.handleSlashCommand("/bash touch nextia-900-test.txt")).?;
     defer allocator.free(pending_resp);
     try std.testing.expect(std.mem.indexOf(u8, pending_resp, "approval required") != null);
     try std.testing.expect(agent.pending_exec_command != null);
@@ -7048,7 +7115,7 @@ test "slash /approve re-runs a medium-risk bash command instead of re-blocking i
     try std.testing.expect(std.mem.indexOf(u8, approve_resp, "approval required") == null);
     try std.testing.expect(agent.pending_exec_command == null);
 
-    std_compat.fs.cwd().deleteFile("nullclaw-900-test.txt") catch {};
+    std_compat.fs.cwd().deleteFile("nextia-900-test.txt") catch {};
 }
 
 test "slash /restart clears runtime command settings" {
@@ -7140,6 +7207,7 @@ test "turn includes reasoning and usage footer when enabled" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
     };
     defer agent.deinit();
@@ -7212,6 +7280,7 @@ test "turn estimates token usage when provider omits usage" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
     };
     defer agent.deinit();
@@ -7299,6 +7368,7 @@ test "turn refreshes system prompt after workspace markdown change" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
     };
     defer agent.deinit();
@@ -7390,6 +7460,7 @@ test "turn refreshes system prompt after TOOLS.md change" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
     };
     defer agent.deinit();
@@ -7481,6 +7552,7 @@ test "turn refreshes system prompt after USER.md change" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
     };
     defer agent.deinit();
@@ -7566,6 +7638,7 @@ test "turn refreshes system prompt when conversation sender changes" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
     };
     defer agent.deinit();
@@ -7619,6 +7692,7 @@ test "exec security deny blocks shell tool execution" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
     };
     defer agent.deinit();
@@ -7658,6 +7732,7 @@ test "exec ask always registers pending approval from tool path" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
     };
     defer agent.deinit();
@@ -8372,6 +8447,7 @@ test "turn passes auto-routed model to provider" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
         .total_tokens = 0,
         .has_system_prompt = false,
@@ -11038,6 +11114,116 @@ test "globMatch handles prefix wildcard" {
     try std.testing.expect(!Agent.globMatch("shell", "shell_extra"));
 }
 
+test "step budget soft wrap-up revokes tools and injects ephemeral wrap-up on final step" {
+    const NoopTool = struct {
+        const Self = @This();
+        pub const tool_name = "noop_budget";
+        pub const tool_description = "noop for step budget test";
+        pub const tool_params = "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
+        pub const vtable = tools_mod.ToolVTable(Self);
+
+        fn tool(self: *Self) Tool {
+            return .{ .ptr = @ptrCast(self), .vtable = &vtable };
+        }
+
+        pub fn execute(_: *Self, allocator: std.mem.Allocator, _: tools_mod.JsonObjectMap) !tools_mod.ToolResult {
+            return .{ .success = true, .output = try allocator.dupe(u8, "tool result ok") };
+        }
+    };
+
+    const BudgetAwareProvider = struct {
+        const Self = @This();
+        calls: usize = 0,
+        saw_revoked_tools: bool = false,
+        saw_wrap_up_tag: bool = false,
+
+        fn chatWithSystem(_: *anyopaque, allocator: std.mem.Allocator, _: ?[]const u8, _: []const u8, _: []const u8, _: f64) anyerror![]const u8 {
+            return allocator.dupe(u8, "");
+        }
+
+        fn chat(ptr: *anyopaque, allocator: std.mem.Allocator, req: providers.ChatRequest, _: []const u8, _: f64) anyerror!providers.ChatResponse {
+            const self: *Self = @ptrCast(@alignCast(ptr));
+            self.calls += 1;
+            if (req.tools == null) {
+                self.saw_revoked_tools = true;
+                if (req.messages.len > 0) {
+                    const last = req.messages[req.messages.len - 1].content;
+                    if (std.mem.indexOf(u8, last, "<step_budget_limit priority=\"critical\">") != null) {
+                        self.saw_wrap_up_tag = true;
+                    }
+                }
+                return .{
+                    .content = try allocator.dupe(u8, "clean wrap-up summary"),
+                    .tool_calls = &.{},
+                    .usage = .{},
+                    .model = try allocator.dupe(u8, "test-model"),
+                };
+            }
+            const tool_calls = try allocator.alloc(providers.ToolCall, 1);
+            tool_calls[0] = .{
+                .id = try allocator.dupe(u8, "call-budget-1"),
+                .name = try allocator.dupe(u8, "noop_budget"),
+                .arguments = try allocator.dupe(u8, "{}"),
+            };
+            return .{
+                .content = try allocator.dupe(u8, "running tool"),
+                .tool_calls = tool_calls,
+                .usage = .{},
+                .model = try allocator.dupe(u8, "test-model"),
+            };
+        }
+
+        fn supportsNativeTools(_: *anyopaque) bool {
+            return true;
+        }
+        fn getName(_: *anyopaque) []const u8 {
+            return "budget-aware-mock";
+        }
+        fn deinitFn(_: *anyopaque) void {}
+    };
+
+    const allocator = std.testing.allocator;
+    var noop = NoopTool{};
+    const tools = [_]Tool{noop.tool()};
+
+    var prov_state = BudgetAwareProvider{};
+    const prov_vtable = Provider.VTable{
+        .chatWithSystem = BudgetAwareProvider.chatWithSystem,
+        .chat = BudgetAwareProvider.chat,
+        .supportsNativeTools = BudgetAwareProvider.supportsNativeTools,
+        .getName = BudgetAwareProvider.getName,
+        .deinit = BudgetAwareProvider.deinitFn,
+    };
+    const provider = Provider{ .ptr = @ptrCast(&prov_state), .vtable = &prov_vtable };
+
+    var cfg = Config{
+        .workspace_dir = "/tmp",
+        .config_path = "/tmp/config.json",
+        .default_model = "test-model",
+        .allocator = allocator,
+        .agent = .{
+            .max_tool_iterations = 2,
+            .step_budget_soft_wrapup = true,
+            .preserve_prefix_cache = true,
+        },
+    };
+    var noop_obs = observability.NoopObserver{};
+    var agent = try Agent.fromConfig(allocator, &cfg, provider, &tools, null, noop_obs.observer());
+    defer agent.deinit();
+
+    const resp = try agent.turn("do work");
+    defer allocator.free(resp);
+
+    try std.testing.expectEqualStrings("clean wrap-up summary", resp);
+    try std.testing.expectEqual(@as(usize, 2), prov_state.calls);
+    try std.testing.expect(prov_state.saw_revoked_tools);
+    try std.testing.expect(prov_state.saw_wrap_up_tag);
+    // Wrap-up tag must never leak into persisted history
+    for (agent.history.items) |msg| {
+        try std.testing.expect(std.mem.indexOf(u8, msg.content, "<step_budget_limit") == null);
+    }
+}
+
 test "loop honors max_tool_iterations limit" {
     // Verifies that when a provider always returns a tool call, the agent loop
     // stops at exactly max_tool_iterations and emits tool_iterations_exhausted.
@@ -11901,6 +12087,7 @@ test "Agent.executeTool does not rehydrate redactor placeholders in tool args" {
         .max_tool_iterations = 2,
         .max_history_messages = 20,
         .auto_save = false,
+        .preserve_prefix_cache = false,
         .history = .empty,
         .redactor = &redactor,
     };

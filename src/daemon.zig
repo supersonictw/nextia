@@ -231,7 +231,7 @@ fn recordGatewayFailure(err: anyerror, state: *DaemonState) void {
 fn logGatewayFailure(err: anyerror, port: u16) void {
     switch (err) {
         error.AddressInUse => {
-            log.err("Gateway failed to start: port {d} is already in use. Is another nullclaw instance running?", .{port});
+            log.err("Gateway failed to start: port {d} is already in use. Is another nextia instance running?", .{port});
         },
         error.PublicBindRequiresTunnel => {
             log.err("Gateway failed to start: public bind requires an active tunnel or gateway.allow_public_bind=true.", .{});
@@ -1583,7 +1583,7 @@ fn startConfiguredTunnel(
     }
 }
 
-/// Run the long-lived runtime. This is the main entry point for `nullclaw gateway`.
+/// Run the long-lived runtime. This is the main entry point for `nextia gateway`.
 /// Spawns threads for gateway, heartbeat, and channels, then loops until
 /// shutdown is requested (Ctrl+C signal or explicit request).
 /// `host` and `port` are CLI-parsed values that override `config.gateway`.
@@ -1622,7 +1622,7 @@ pub fn run(allocator: std.mem.Allocator, config: *const Config, host: []const u8
     var stdout_buf: [4096]u8 = undefined;
     var bw = std_compat.fs.File.stdout().writerStreaming(&stdout_buf);
     const stdout = &bw.interface;
-    try stdout.print("nullclaw gateway runtime started\n", .{});
+    try stdout.print("nextia gateway runtime started\n", .{});
     try stdout.print("  Gateway:  http://{s}:{d}\n", .{ state.gateway_host, state.gateway_port });
     if (state.tunnel_url) |url| {
         try stdout.print("  Tunnel:   {s} ({s})\n", .{ url, state.tunnel_provider });
@@ -1799,7 +1799,7 @@ pub fn run(allocator: std.mem.Allocator, config: *const Config, host: []const u8
         t.stop();
     }
 
-    try stdout.print("nullclaw gateway runtime stopped.\n", .{});
+    try stdout.print("nextia gateway runtime stopped.\n", .{});
 }
 
 // ── Tests ────────────────────────────────────────────────────────
@@ -3134,12 +3134,12 @@ test "hasSupervisedChannels true for nostr" {
 test "stateFilePath derives from config_path" {
     const config = Config{
         .workspace_dir = "/tmp/workspace",
-        .config_path = "/home/user/.nullclaw/config.json",
+        .config_path = "/home/user/.nextia/config.json",
         .allocator = std.testing.allocator,
     };
     const path = try stateFilePath(std.testing.allocator, &config);
     defer std.testing.allocator.free(path);
-    const expected = try std_compat.fs.path.join(std.testing.allocator, &.{ "/home/user/.nullclaw", "daemon_state.json" });
+    const expected = try std_compat.fs.path.join(std.testing.allocator, &.{ "/home/user/.nextia", "daemon_state.json" });
     defer std.testing.allocator.free(expected);
     try std.testing.expectEqualStrings(expected, path);
 }
@@ -3176,9 +3176,9 @@ test "mergeSchedulerTickChangesAndSave preserves externally added jobs" {
     const allocator = std.testing.allocator;
     const cmd_runtime = "echo merge_runtime_keep_7d1c";
     const cmd_external = "echo merge_external_add_9a42";
-    const env_name = try allocator.dupeZ(u8, "NULLCLAW_HOME");
+    const env_name = try allocator.dupeZ(u8, "NEXTIA_HOME");
     defer allocator.free(env_name);
-    const previous_home = std_compat.process.getEnvVarOwned(allocator, "NULLCLAW_HOME") catch |err| switch (err) {
+    const previous_home = std_compat.process.getEnvVarOwned(allocator, "NEXTIA_HOME") catch |err| switch (err) {
         error.EnvironmentVariableNotFound => null,
         else => return err,
     };
@@ -3197,7 +3197,7 @@ test "mergeSchedulerTickChangesAndSave preserves externally added jobs" {
     defer tmp.cleanup();
     const base = try @import("compat").fs.Dir.wrap(tmp.dir).realpathAlloc(allocator, ".");
     defer allocator.free(base);
-    const test_home = try std_compat.fs.path.join(allocator, &.{ base, "nullclaw-home" });
+    const test_home = try std_compat.fs.path.join(allocator, &.{ base, "nextia-home" });
     defer allocator.free(test_home);
     const test_home_z = try allocator.dupeZ(u8, test_home);
     defer allocator.free(test_home_z);
@@ -3285,9 +3285,9 @@ test "mergeSchedulerTickChangesAndSave preserves runtime agent fields" {
         @cInclude("stdlib.h");
     });
     const allocator = std.testing.allocator;
-    const env_name = try allocator.dupeZ(u8, "NULLCLAW_HOME");
+    const env_name = try allocator.dupeZ(u8, "NEXTIA_HOME");
     defer allocator.free(env_name);
-    const previous_home = std_compat.process.getEnvVarOwned(allocator, "NULLCLAW_HOME") catch |err| switch (err) {
+    const previous_home = std_compat.process.getEnvVarOwned(allocator, "NEXTIA_HOME") catch |err| switch (err) {
         error.EnvironmentVariableNotFound => null,
         else => return err,
     };
@@ -3306,7 +3306,7 @@ test "mergeSchedulerTickChangesAndSave preserves runtime agent fields" {
     defer tmp.cleanup();
     const base = try @import("compat").fs.Dir.wrap(tmp.dir).realpathAlloc(allocator, ".");
     defer allocator.free(base);
-    const test_home = try std_compat.fs.path.join(allocator, &.{ base, "nullclaw-home" });
+    const test_home = try std_compat.fs.path.join(allocator, &.{ base, "nextia-home" });
     defer allocator.free(test_home);
     const test_home_z = try allocator.dupeZ(u8, test_home);
     defer allocator.free(test_home_z);

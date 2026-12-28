@@ -11,16 +11,16 @@ permissions:
 
 jobs:
   release:
-    uses: nullclaw/nullbuilder/.github/workflows/zig-release.yml@v1
+    uses: nextia/nullbuilder/.github/workflows/zig-release.yml@v1
     permissions:
       contents: write
       packages: write
     secrets: inherit
     with:
-      binary_name: nullclaw
-      artifact_prefix: nullclaw
+      binary_name: nextia
+      artifact_prefix: nextia
       source_archive: true
-      source_archive_name: nullclaw-source-${{ github.ref_name }}.tar.gz
+      source_archive_name: nextia-source-${{ github.ref_name }}.tar.gz
       source_archive_excludes: |
         .git
         .zig-cache

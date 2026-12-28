@@ -213,6 +213,10 @@ pub const PromptContext = struct {
     identity_config: ?config_types.IdentityConfig = null,
     observer: ?observability.Observer = null,
     native_tools_enabled: bool = false,
+    /// When true, omit volatile per-turn sections (Conversation Context sender
+    /// details and Current Date & Time) from the system prompt so messages[0]
+    /// stays byte-for-byte immutable across turns for LLM prefix caching.
+    static_system_prompt: bool = false,
 };
 
 /// Build a lightweight fingerprint for workspace prompt files.
@@ -298,53 +302,56 @@ pub fn buildSystemPrompt(
     // Attachment marker conventions for channel delivery.
     try appendChannelAttachmentsSection(w);
 
-    // Conversation context section (Signal-specific for now)
-    if (ctx.conversation_context) |cc| {
-        try w.writeAll("## Conversation Context\n\n");
-        if (cc.channel) |ch| {
-            try w.print("- Channel: {s}\n", .{ch});
-        }
-        if (cc.is_group) |ig| {
-            if (ig) {
-                if (cc.group_id) |gid| {
-                    try w.print("- Chat type: group\n", .{});
-                    try w.print("- Group ID: {s}\n", .{gid});
+    // Conversation context section (omitted when static_system_prompt=true;
+    // injected via ephemeral tail instead to keep prefix cache warm).
+    if (!ctx.static_system_prompt) {
+        if (ctx.conversation_context) |cc| {
+            try w.writeAll("## Conversation Context\n\n");
+            if (cc.channel) |ch| {
+                try w.print("- Channel: {s}\n", .{ch});
+            }
+            if (cc.is_group) |ig| {
+                if (ig) {
+                    if (cc.group_id) |gid| {
+                        try w.print("- Chat type: group\n", .{});
+                        try w.print("- Group ID: {s}\n", .{gid});
+                    } else {
+                        try w.print("- Chat type: group\n", .{});
+                    }
                 } else {
-                    try w.print("- Chat type: group\n", .{});
+                    try w.print("- Chat type: direct message\n", .{});
                 }
-            } else {
-                try w.print("- Chat type: direct message\n", .{});
             }
-        }
-        if (cc.sender_number) |num| {
-            try w.print("- Sender phone: {s}\n", .{num});
-        }
-        // Show sender identity: "Sender: Name (UUID)" or just "Sender: (UUID)"
-        if (cc.sender_name) |name| {
-            if (cc.sender_uuid) |uuid| {
-                try w.print("- Sender: {s} ({s})\n", .{ name, uuid });
-            } else {
-                try w.print("- Sender: {s}\n", .{name});
+            if (cc.sender_number) |num| {
+                try w.print("- Sender phone: {s}\n", .{num});
             }
-        } else if (cc.sender_uuid) |uuid| {
-            try w.print("- Sender: ({s})\n", .{uuid});
-        }
-        // Sender identity fields
-        if (cc.sender_id) |sid| {
-            const is_discord = if (cc.channel) |ch| std.ascii.eqlIgnoreCase(ch, "discord") else false;
-            if (is_discord) {
-                try w.print("- Sender Discord ID: {s}\n", .{sid});
-            } else {
-                try w.print("- Sender ID: {s}\n", .{sid});
+            // Show sender identity: "Sender: Name (UUID)" or just "Sender: (UUID)"
+            if (cc.sender_name) |name| {
+                if (cc.sender_uuid) |uuid| {
+                    try w.print("- Sender: {s} ({s})\n", .{ name, uuid });
+                } else {
+                    try w.print("- Sender: {s}\n", .{name});
+                }
+            } else if (cc.sender_uuid) |uuid| {
+                try w.print("- Sender: ({s})\n", .{uuid});
             }
+            // Sender identity fields
+            if (cc.sender_id) |sid| {
+                const is_discord = if (cc.channel) |ch| std.ascii.eqlIgnoreCase(ch, "discord") else false;
+                if (is_discord) {
+                    try w.print("- Sender Discord ID: {s}\n", .{sid});
+                } else {
+                    try w.print("- Sender ID: {s}\n", .{sid});
+                }
+            }
+            if (cc.sender_username) |uname| {
+                try w.print("- Sender username: {s}\n", .{uname});
+            }
+            if (cc.sender_display_name) |dname| {
+                try w.print("- Sender display name: {s}\n", .{dname});
+            }
+            try w.writeAll("\n");
         }
-        if (cc.sender_username) |uname| {
-            try w.print("- Sender username: {s}\n", .{uname});
-        }
-        if (cc.sender_display_name) |dname| {
-            try w.print("- Sender display name: {s}\n", .{dname});
-        }
-        try w.writeAll("\n");
     }
 
     if (ctx.capabilities_section) |section| {
@@ -419,8 +426,11 @@ pub fn buildSystemPrompt(
     // Workspace section
     try w.print("## Workspace\n\nWorking directory: `{s}`\n\n", .{ctx.workspace_dir});
 
-    // DateTime section
-    try appendDateTimeSection(w, ctx.timezone);
+    // DateTime section (omitted when static_system_prompt=true; injected via
+    // ephemeral tail instead to preserve LLM prefix caching).
+    if (!ctx.static_system_prompt) {
+        try appendDateTimeSection(w, ctx.timezone);
+    }
 
     // Runtime section
     try w.print("## Runtime\n\nOS: {s} | Model: {s}\n\n", .{
@@ -2227,7 +2237,7 @@ test "appendSkillsSection with no skills produces nothing" {
     defer buf.deinit(allocator);
     var buf_writer: std.Io.Writer.Allocating = .fromArrayList(allocator, &buf);
     const w = &buf_writer.writer;
-    try appendSkillsSection(allocator, w, "/tmp/nullclaw-prompt-test-no-skills", null);
+    try appendSkillsSection(allocator, w, "/tmp/nextia-prompt-test-no-skills", null);
 
     buf = buf_writer.toArrayList();
     try std.testing.expectEqual(@as(usize, 0), buf.items.len);
@@ -2235,7 +2245,7 @@ test "appendSkillsSection with no skills produces nothing" {
 
 test "buildSkillsSection with no skills returns empty" {
     const allocator = std.testing.allocator;
-    const content = try buildSkillsSection(allocator, "/tmp/nullclaw-prompt-test-no-skills-wrapper", null);
+    const content = try buildSkillsSection(allocator, "/tmp/nextia-prompt-test-no-skills-wrapper", null);
     defer allocator.free(content);
     try std.testing.expectEqual(@as(usize, 0), content.len);
 }
@@ -2439,7 +2449,7 @@ test "appendSkillsSection renders unavailable skill with missing deps" {
     {
         const f = try @import("compat").fs.Dir.wrap(tmp.dir).createFile("skills/docker-deploy/skill.json", .{});
         defer f.close();
-        try f.writeAll("{\"name\": \"docker-deploy\", \"description\": \"Deploy with docker\", \"requires_bins\": [\"nullclaw_fake_docker_xyz\"], \"requires_env\": [\"NULLCLAW_FAKE_TOKEN_XYZ\"]}");
+        try f.writeAll("{\"name\": \"docker-deploy\", \"description\": \"Deploy with docker\", \"requires_bins\": [\"nextia_fake_docker_xyz\"], \"requires_env\": [\"NEXTIA_FAKE_TOKEN_XYZ\"]}");
     }
 
     const base = try @import("compat").fs.Dir.wrap(tmp.dir).realpathAlloc(allocator, ".");
@@ -2475,7 +2485,7 @@ test "appendSkillsSection unavailable always=true skill renders in XML not full"
     {
         const f = try @import("compat").fs.Dir.wrap(tmp.dir).createFile("skills/broken-always/skill.json", .{});
         defer f.close();
-        try f.writeAll("{\"name\": \"broken-always\", \"description\": \"Broken always skill\", \"always\": true, \"requires_bins\": [\"nullclaw_nonexistent_xyz_aaa\"]}");
+        try f.writeAll("{\"name\": \"broken-always\", \"description\": \"Broken always skill\", \"always\": true, \"requires_bins\": [\"nextia_nonexistent_xyz_aaa\"]}");
     }
     {
         const f = try @import("compat").fs.Dir.wrap(tmp.dir).createFile("skills/broken-always/SKILL.md", .{});

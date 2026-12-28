@@ -1782,6 +1782,15 @@ pub fn parseJson(self: *Config, content: []const u8) !void {
             if (ag.object.get("timezone")) |v| {
                 if (v == .string) self.agent.timezone = try self.allocator.dupe(u8, v.string);
             }
+            if (ag.object.get("preserve_prefix_cache")) |v| {
+                if (v == .bool) self.agent.preserve_prefix_cache = v.bool;
+            }
+            if (ag.object.get("max_historical_tool_chars")) |v| {
+                if (v == .integer and v.integer >= 0) self.agent.max_historical_tool_chars = @intCast(v.integer);
+            }
+            if (ag.object.get("step_budget_soft_wrapup")) |v| {
+                if (v == .bool) self.agent.step_budget_soft_wrapup = v.bool;
+            }
             if (ag.object.get("vision_disabled_models")) |v| {
                 if (v == .array) self.agent.vision_disabled_models = try parseStringArray(self.allocator, v.array);
             }
