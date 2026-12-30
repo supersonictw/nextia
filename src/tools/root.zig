@@ -145,6 +145,7 @@ pub const anonymize_text = @import("anonymize_text.zig");
 pub const user_profile = @import("user_profile.zig");
 pub const weather = @import("weather.zig");
 pub const tool_audit = @import("tool_audit.zig");
+pub const line_media = @import("line_media.zig");
 
 // ── Core types ──────────────────────────────────────────────────────
 
@@ -386,6 +387,7 @@ pub fn allTools(
         backend_name: []const u8 = "hybrid",
         sandbox_backend: ConfigSandboxBackend = .auto,
         sandbox_enabled: bool = true,
+        line_configs: []const config_types.LineConfig = &.{},
     },
 ) ![]Tool {
     var list: std.ArrayList(Tool) = .empty;
@@ -599,6 +601,15 @@ pub fn allTools(
         const sst = try allocator.create(screenshot.ScreenshotTool);
         sst.* = .{ .workspace_dir = workspace_dir };
         try list.append(allocator, sst.tool());
+    }
+
+    if (opts.line_configs.len > 0) {
+        const lmt = try allocator.create(line_media.LineMediaTool);
+        lmt.* = .{
+            .workspace_dir = workspace_dir,
+            .line_configs = opts.line_configs,
+        };
+        try list.append(allocator, lmt.tool());
     }
 
     if (opts.composio_api_key) |api_key| {
