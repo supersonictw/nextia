@@ -3,7 +3,7 @@ Want a simpler way to install and configure nextia with a UI? Try [nullhub](http
 [nullhub](https://github.com/nextia/nullhub) provides a UI layer for the Null ecosystem: simpler nextia setup and configuration, orchestration from [nullboiler](https://github.com/nextia/nullboiler), observability from [nullwatch](https://github.com/nextia/nullwatch), and task tracking from [nulltickets](https://github.com/nextia/nulltickets).
 
 <p align="center">
-  <img src="nextia.png" alt="nextia" width="200" />
+  <img src="nextia.svg" alt="nextia" width="200" />
 </p>
 
 <h1 align="center">Nextia</h1>
