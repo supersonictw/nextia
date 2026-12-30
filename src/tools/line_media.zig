@@ -247,7 +247,12 @@ test "LineMediaTool list and fetch work with cached media" {
         defer testing.allocator.free(res.output);
         try testing.expect(res.success);
         try testing.expect(std.mem.indexOf(u8, res.output, "msg_img_1") != null);
-        try testing.expect(std.mem.indexOf(u8, res.output, "[IMAGE:/tmp/ws_line_test/.line_media/line_test_msg_img_1.jpg]") != null);
+        // Regression: use platform-native path join so Windows backslashes match.
+        const expected_path = try std.fs.path.join(testing.allocator, &.{ "/tmp/ws_line_test", ".line_media", "line_test_msg_img_1.jpg" });
+        defer testing.allocator.free(expected_path);
+        const expected_marker = try std.fmt.allocPrint(testing.allocator, "[IMAGE:{s}]", .{expected_path});
+        defer testing.allocator.free(expected_marker);
+        try testing.expect(std.mem.indexOf(u8, res.output, expected_marker) != null);
     }
 
     // Fetch specific message_id (U_bob's file)
@@ -257,7 +262,11 @@ test "LineMediaTool list and fetch work with cached media" {
         const res = try lt.execute(testing.allocator, parsed.value.object);
         defer testing.allocator.free(res.output);
         try testing.expect(res.success);
-        try testing.expect(std.mem.indexOf(u8, res.output, "[FILE:/tmp/ws_line_test/.line_media/line_test_msg_file_2.pdf]") != null);
+        const expected_path = try std.fs.path.join(testing.allocator, &.{ "/tmp/ws_line_test", ".line_media", "line_test_msg_file_2.pdf" });
+        defer testing.allocator.free(expected_path);
+        const expected_marker = try std.fmt.allocPrint(testing.allocator, "[FILE:{s}]", .{expected_path});
+        defer testing.allocator.free(expected_marker);
+        try testing.expect(std.mem.indexOf(u8, res.output, expected_marker) != null);
     }
 }
 

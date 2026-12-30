@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   zig:
     uses: nullclaw/nullbuilder/.github/workflows/zig-ci.yml@v1
