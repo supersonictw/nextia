@@ -214,7 +214,7 @@ Apply these naming rules consistently:
 
 Whenever a documentation or code change indicates that the required Zig
 toolchain version is changing (for example: `README.md`, `AGENTS.md`,
-`CLAUDE.md`, `docs/**/installation.md`, `docs/**/development.md`,
+`docs/**/installation.md`, `docs/**/development.md`,
 `docs/**/termux.md`, `flake.nix`, `Dockerfile`, `.github/workflows/**`, or any
 `zig version` / "Zig 0.16.0" string in the repo), the per-distro install
 guides must be updated in the same change so they keep matching the pinned
@@ -242,7 +242,7 @@ Required steps:
    English version changes, the Chinese version (and any future translations)
    must be updated in the same commit.
 6. Cross-check that the version pin matches everywhere else it appears
-   (`AGENTS.md` §2.4, `CLAUDE.md` build commands, other `docs/**` pages,
+   (`AGENTS.md` §2.4, other `docs/**` pages,
    `flake.nix`, `Dockerfile`, CI workflows). Mismatches are a hard fail.
 
 Do not bump the Zig version pin in one place without sweeping all of the
