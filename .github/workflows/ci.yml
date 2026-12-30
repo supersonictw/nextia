@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   zig:
-    uses: nextia/nullbuilder/.github/workflows/zig-ci.yml@v1
+    uses: nullclaw/nullbuilder/.github/workflows/zig-ci.yml@v1
     permissions:
       contents: read
     with:

@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   release:
-    uses: nextia/nullbuilder/.github/workflows/zig-release.yml@v1
+    uses: nullclaw/nullbuilder/.github/workflows/zig-release.yml@v1
     permissions:
       contents: write
       packages: write

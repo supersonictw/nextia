@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   nightly:
-    uses: nextia/nullbuilder/.github/workflows/zig-nightly.yml@v1
+    uses: nullclaw/nullbuilder/.github/workflows/zig-nightly.yml@v1
     permissions:
       actions: read
       contents: write
