@@ -1,7 +1,3 @@
-Want a simpler way to install and configure nextia with a UI? Try [nullhub](https://github.com/nextia/nullhub)! (currently in beta)
-
-[nullhub](https://github.com/nextia/nullhub) provides a UI layer for the Null ecosystem: simpler nextia setup and configuration, orchestration from [nullboiler](https://github.com/nextia/nullboiler), observability from [nullwatch](https://github.com/nextia/nullwatch), and task tracking from [nulltickets](https://github.com/nextia/nulltickets).
-
 <p align="center">
   <img src="nextia.svg" alt="nextia" width="200" />
 </p>
@@ -9,24 +5,22 @@ Want a simpler way to install and configure nextia with a UI? Try [nullhub](http
 <h1 align="center">Nextia</h1>
 
 <p align="center">
-  <strong>Null overhead. Null compromise. 100% Zig. 100% Agnostic.</strong><br>
-  <strong>678 KB binary. ~1 MB RAM. Boots in <2 ms. Runs on anything with a CPU.</strong>
+  <strong>Zero overhead. Zero compromise. 100% Zig. 100% Agnostic.</strong><br>
+  <strong>Lightweight Zig-powered autonomous AI assistant runtime — forked from <a href="https://github.com/nullclaw/nullclaw">nullclaw</a>.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/supersonictw/nextia/actions/workflows/ci.yml"><img src="https://github.com/supersonictw/nextia/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/supersonictw/nextia/actions/workflows/nightly.yml"><img src="https://github.com/supersonictw/nextia/actions/workflows/nightly.yml/badge.svg" alt="Nightly" /></a>
-  <a href="https://nextia.github.io"><img src="https://img.shields.io/badge/docs-nextia.github.io-informational" alt="Documentation" /></a>
-  <a href="https://discord.gg/Bfmdua22Ud"><img src="https://img.shields.io/badge/discord-join%20community-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
 </p>
 
-The smallest fully autonomous AI assistant infrastructure — a static Zig binary that fits on any $5 board, boots in milliseconds, and requires nothing but libc.
+A fast, lightweight autonomous AI assistant runtime written in Zig — featuring a rewritten agent loop with native structured tool history, streaming tool calls, prefix-cache hygiene, multi-user personalization, and runtime HITL confirmation.
 
-Docs: [English](docs/en/README.md) · [簡體中文](docs/zh/README.md) · [正體中文](docs/zh-TW/README.md) · [Contributing](CONTRIBUTING.md) · [Discord](https://discord.gg/Bfmdua22Ud)
+Docs: [English](docs/en/README.md) · [簡體中文](docs/zh/README.md) · [正體中文](docs/zh-TW/README.md) · [Contributing](CONTRIBUTING.md)
 
 ```
-678 KB binary · <2 ms startup · 5,300+ tests · 50+ providers · 19 channels · Pluggable everything
+100% Zig · <2 ms startup · 7,500+ tests · 50+ providers · 19 channels · Pluggable everything
 ```
 
 ### Features
@@ -48,13 +42,13 @@ Docs: [English](docs/en/README.md) · [簡體中文](docs/zh/README.md) · [正�
 
 Local machine benchmark (macOS arm64, Feb 2026), normalized for 0.8 GHz edge hardware.
 
-| | [OpenClaw](https://github.com/openclaw/openclaw) | [NanoBot](https://github.com/HKUDS/nanobot) | [PicoClaw](https://github.com/sipeed/picoclaw) | [ZeroClaw](https://github.com/zeroclaw-labs/zeroclaw) | **[🦞 Nextia](https://github.com/supersonictw/nextia)** |
+| | [OpenClaw](https://github.com/openclaw/openclaw) | [NanoBot](https://github.com/HKUDS/nanobot) | [PicoClaw](https://github.com/sipeed/picoclaw) | [ZeroClaw](https://github.com/zeroclaw-labs/zeroclaw) | **[🌙 Nextia](https://github.com/supersonictw/nextia)** |
 |---|---|---|---|---|---|
 | **Language** | TypeScript | Python | Go | Rust | **Zig** |
 | **RAM** | > 1 GB | > 100 MB | < 10 MB | < 5 MB | **~1 MB** |
 | **Startup (0.8 GHz)** | > 500 s | > 30 s | < 1 s | < 10 ms | **< 8 ms** |
 | **Binary Size** | ~28 MB (dist) | N/A (Scripts) | ~8 MB | ~8.8 MB | **678 KB** |
-| **Tests** | — | — | — | 1,017 | **5,300+** |
+| **Tests** | — | — | — | 1,017 | **7,500+** |
 | **Source Files** | ~400+ | — | — | ~120 | **~230** |
 | **Cost** | Mac Mini $599 | Linux SBC ~$50 | Linux Board $10 | Any $10 hardware | **Any $5 hardware** |
 
@@ -983,7 +977,7 @@ MIT — see [LICENSE](LICENSE)
 
 ---
 
-**nextia** — Null overhead. Null compromise. Deploy anywhere. Swap anything.
+**nextia** — Zero overhead. Zero compromise. Deploy anywhere. Swap anything.
 
 ## Star History
 
