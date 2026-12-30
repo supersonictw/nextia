@@ -32,8 +32,23 @@ pub const STEP_BUDGET_WRAP_UP_INSTRUCTION =
     "Immediately synthesize and summarize all findings, progress, and any unfinished items truthfully based on what you already have." ++
     "</step_budget_limit>";
 
+/// Hard iteration-limit convergence instruction sent ephemerally when all tool
+/// iterations are exhausted.
+pub const HARD_WRAP_UP_INSTRUCTION =
+    "You have reached the maximum number of tool iterations for this turn. " ++
+    "You MUST NOT call any more tools. Summarize what you have accomplished " ++
+    "so far and what remains to be done. Respond in the same language the user used.";
+
+/// Ephemeral nudge sent on a single retry when a model returns an empty reply.
+pub const EMPTY_RESPONSE_RETRY_INSTRUCTION =
+    "Your previous reply was empty. Respond with a direct user-visible answer " ++
+    "or call the necessary tool(s). Do not return an empty response.";
+
 pub const EphemeralTailOptions = struct {
     timezone: ?[]const u8 = null,
+    /// Optional pre-formatted `<current_time ...>...</current_time>` tag captured
+    /// once per turn so intra-turn tool iterations preserve an identical prefix.
+    preformatted_time_tag: ?[]const u8 = null,
     conversation_context: ?prompt.ConversationContext = null,
     user_profile_xml: ?[]const u8 = null,
     step_budget_wrap_up: bool = false,
@@ -192,7 +207,12 @@ pub fn buildEphemeralTail(
 
     var count: usize = 0;
 
-    if (opts.timezone) |tz| {
+    if (opts.preformatted_time_tag) |time_tag| {
+        if (time_tag.len > 0) {
+            try w.writeAll(time_tag);
+            count += 1;
+        }
+    } else if (opts.timezone) |tz| {
         const time_tag = try formatCurrentTimeTag(arena, tz);
         try w.writeAll(time_tag);
         count += 1;
@@ -272,8 +292,68 @@ pub fn appendEphemeralTail(
     return out;
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Tests
+/// Append turn-scoped volatile context (`<current_time>`, `<conversation_context>`,
+/// `<user_profile>`) onto the latest `.user` message in `messages` so that:
+/// 1. `messages[0]` (system prompt) stays byte-identical across turns.
+/// 2. Multi-step intra-turn tool calls keep `messages[0..turn_user_idx]`
+///    byte-identical for provider prefix caching and never pollute `.tool` outputs.
+pub fn appendEphemeralUserContext(
+    arena: std.mem.Allocator,
+    messages: []ChatMessage,
+    tail: []const u8,
+) ![]ChatMessage {
+    if (tail.len == 0 or messages.len == 0) return messages;
+
+    var target_idx: ?usize = null;
+    var i = messages.len;
+    while (i > 0) {
+        i -= 1;
+        if (messages[i].role == .user) {
+            target_idx = i;
+            break;
+        }
+    }
+    const idx = target_idx orelse return appendEphemeralTail(arena, messages, tail);
+
+    const out = try arena.dupe(ChatMessage, messages);
+    if (out[idx].content_parts) |parts| {
+        const new_parts = try arena.alloc(ContentPart, parts.len + 1);
+        @memcpy(new_parts[0..parts.len], parts);
+        new_parts[parts.len] = .{ .text = tail };
+        out[idx].content_parts = new_parts;
+    } else if (out[idx].content.len == 0) {
+        out[idx].content = tail;
+    } else {
+        out[idx].content = try std.fmt.allocPrint(
+            arena,
+            "{s}\n\n{s}",
+            .{ out[idx].content, tail },
+        );
+    }
+    return out;
+}
+
+/// Append an ephemeral step-scoped notice (wrap-up or empty-response retry)
+/// without polluting persisted history. If the last message is already `.user`,
+/// merges into it to avoid consecutive `.user` turns; otherwise appends a new
+/// `.user` message (keeping `.tool` messages pure tool outputs).
+pub fn appendEphemeralNotice(
+    arena: std.mem.Allocator,
+    messages: []ChatMessage,
+    notice: []const u8,
+) ![]ChatMessage {
+    const trimmed = std.mem.trim(u8, notice, " \t\r\n");
+    if (trimmed.len == 0) return messages;
+
+    if (messages.len > 0 and messages[messages.len - 1].role == .user) {
+        return appendEphemeralTail(arena, messages, trimmed);
+    }
+
+    const out = try arena.alloc(ChatMessage, messages.len + 1);
+    @memcpy(out[0..messages.len], messages);
+    out[messages.len] = ChatMessage.user(trimmed);
+    return out;
+}
 // ═══════════════════════════════════════════════════════════════════════════
 
 test "compressHistoricalToolMessages truncates prior-turn tool output only" {

@@ -413,11 +413,12 @@ pub fn buildSystemPrompt(
     try w.writeAll("- Example: `echo \"Time is up!\"`\n");
     try w.writeAll("- For Telegram chats, results can be auto-delivered when chat context is available\n\n");
 
-    // Web Search guidance
-    try w.writeAll("## External Information and Web Search\n\n");
+    // Execution discipline & external information guidance
+    try w.writeAll("## Tool Execution Discipline\n\n");
+    try w.writeAll("- Whenever a request requires checking reminders/schedules, files, system state, memory, media, or external/web data, invoke the appropriate tool immediately in the same turn.\n");
+    try w.writeAll("- NEVER reply with a deferred promise such as 'Let me check', 'I will look into it', or 'Hold on while I verify' without actually calling the tool in the same response.\n");
+    try w.writeAll("- Execute multi-step investigations to completion before giving the final user-facing answer. Only report verified tool outputs.\n");
     try w.writeAll("- If the user asks for information from the internet, web, or external sources (for example: recipes, news, latest documentation), you SHOULD use the `web_search` tool immediately.\n");
-    try w.writeAll("- Do not merely state that you can find the information; execute the tool call in the same turn.\n");
-    try w.writeAll("- NEVER respond with just 'I will search' or 'Let me check' without actually calling the tool in the same response.\n");
     try w.writeAll("- If the user's intent implies a need for fresh data or external verification, default to using `web_search`.\n\n");
 
     // Skills section
@@ -800,19 +801,28 @@ fn appendChannelAttachmentsSection(w: anytype) !void {
 
 fn writeToolInstructionsSection(w: anytype, tools: anytype, ctx: PromptContext) !void {
     try w.writeAll("\n## Tool Use Protocol\n\n");
-    try w.writeAll("To use a tool, you MUST wrap a JSON object in <tool_call></tool_call> or [TOOL_CALL][/TOOL_CALL] tags.\n");
-    try w.writeAll("The JSON object MUST contain exactly two fields: \"name\" (string) and \"arguments\" (object).\n\n");
-    try w.writeAll("Example:\n```\n<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {\"param\": \"value\"}}\n</tool_call>\n```\n\n");
-    try w.writeAll("CRITICAL RULES:\n");
-    try w.writeAll("1. ONLY use the format above. NEVER use <invoke>, <function>, or other XML-like formats.\n");
-    try w.writeAll("2. Output actual tags -- never describe steps or give examples.\n");
-    try w.writeAll("3. The internal content MUST be valid JSON. No trailing commas, no unquoted keys.\n\n");
+    if (ctx.native_tools_enabled) {
+        try w.writeAll("Use the API's native structured tool-calling interface to invoke tools.\n");
+        try w.writeAll("Do NOT wrap tool invocations in `<tool_call>` or `<tool_result>` text tags.\n\n");
+    } else {
+        try w.writeAll("To use a tool, you MUST wrap a JSON object in <tool_call></tool_call> or [TOOL_CALL][/TOOL_CALL] tags.\n");
+        try w.writeAll("The JSON object MUST contain exactly two fields: \"name\" (string) and \"arguments\" (object).\n\n");
+        try w.writeAll("Example:\n```\n<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {\"param\": \"value\"}}\n</tool_call>\n```\n\n");
+        try w.writeAll("CRITICAL RULES:\n");
+        try w.writeAll("1. ONLY use the format above. NEVER use <invoke>, <function>, or other XML-like formats.\n");
+        try w.writeAll("2. Output actual tags -- never describe steps or give examples.\n");
+        try w.writeAll("3. The internal content MUST be valid JSON. No trailing commas, no unquoted keys.\n\n");
+    }
     try w.writeAll("CODING GUIDANCE:\n");
     try w.writeAll("- When reading or editing source code, PREFER the Hashline tool suite (`file_read_hashed` and `file_edit_hashed`).\n");
     try w.writeAll("- Use `file_read_hashed` to obtain stable line tags (L<num>:<hash>) and `file_edit_hashed` to apply changes using those tags.\n");
     try w.writeAll("- This protocol ensures deterministic verification and prevents errors from indentation or stale file state.\n\n");
     try w.writeAll("You may use multiple tool calls in a single response. ");
-    try w.writeAll("After tool execution, results appear in <tool_result> tags. ");
+    if (ctx.native_tools_enabled) {
+        try w.writeAll("After tool execution, results are returned as structured tool messages. ");
+    } else {
+        try w.writeAll("After tool execution, results appear in <tool_result> tags. ");
+    }
     try w.writeAll("Continue reasoning with the results until you can give a final answer.\n\n");
     try w.writeAll("Prefer memory tools (memory_recall, memory_list, memory_store, memory_forget) for assistant memory tasks instead of shell/sqlite commands.\n\n");
     try w.writeAll("If the user asks you to remember something across sessions, use `memory_store` before claiming it was saved.\n");

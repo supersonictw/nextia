@@ -310,6 +310,10 @@ pub const Agent = struct {
     ephemeral_user_profile_xml: ?[]const u8 = null,
     /// Internal per-iteration flag set when soft step-budget wrap-up is active.
     step_budget_wrap_up_active: bool = false,
+    /// Pre-formatted `<current_time ...>` tag captured once per turn for intra-turn prefix cache stability.
+    turn_time_tag: ?[]const u8 = null,
+    /// Transient per-iteration ephemeral notice (e.g. empty-response retry or hard convergence wrap-up).
+    ephemeral_step_notice: ?[]const u8 = null,
     token_limit: u64 = 0,
     token_limit_override: ?u64 = null,
     max_tokens: u32 = max_tokens_resolver.DEFAULT_MODEL_MAX_TOKENS,
@@ -434,13 +438,33 @@ pub const Agent = struct {
     pub const OwnedMessage = struct {
         role: providers.Role,
         content: []const u8,
+        name: ?[]const u8 = null,
+        tool_call_id: ?[]const u8 = null,
+        tool_calls: ?[]const providers.ToolCall = null,
 
         pub fn deinit(self: *const OwnedMessage, allocator: std.mem.Allocator) void {
             allocator.free(self.content);
+            if (self.name) |n| allocator.free(n);
+            if (self.tool_call_id) |id| allocator.free(id);
+            if (self.tool_calls) |tcs| {
+                for (tcs) |tc| {
+                    allocator.free(tc.id);
+                    allocator.free(tc.name);
+                    allocator.free(tc.arguments);
+                    if (tc.extra_content) |ec| allocator.free(ec);
+                }
+                allocator.free(tcs);
+            }
         }
 
         fn toChatMessage(self: *const OwnedMessage) ChatMessage {
-            return .{ .role = self.role, .content = self.content };
+            return .{
+                .role = self.role,
+                .content = self.content,
+                .name = self.name,
+                .tool_call_id = self.tool_call_id,
+                .tool_calls = self.tool_calls,
+            };
         }
     };
 
@@ -959,167 +983,6 @@ pub const Agent = struct {
         // never show the raw payload to the user.
         if (dispatcher.containsToolCallMarkup(response_text)) return "";
         return response_text;
-    }
-
-    fn shouldForceActionFollowThrough(text: []const u8) bool {
-        // Specific "let me <action-verb>" and "i'll/i will <action-verb>" phrases.
-        // Kept as explicit verb+phrase pairs to avoid false-positives on conclusory
-        // statements like "I'll note that…", "Let me know if…", or "I will summarize…".
-        const ascii_patterns = [_][]const u8{
-            // try / retry / attempt
-            "i'll try",
-            "i will try",
-            "let me try",
-            "i'll retry",
-            "i will retry",
-            "let me retry",
-            "i'll attempt",
-            "i will attempt",
-            "let me attempt",
-            // check / look / verify
-            "i'll look into",
-            "i will look into",
-            "let me look into",
-            "i'll look up",
-            "i will look up",
-            "let me look up",
-            "i'll verify",
-            "i will verify",
-            "let me verify",
-            "i'll check",
-            "i will check",
-            "let me check",
-            // fetch / get / retrieve
-            "i'll fetch",
-            "i will fetch",
-            "let me fetch",
-            "i'll get the",
-            "i will get the",
-            "let me get the",
-            "i'll get that",
-            "i will get that",
-            "let me get that",
-            "i'll get this",
-            "i will get this",
-            "let me get this",
-            "i'll get it",
-            "i will get it",
-            "let me get it",
-            "i'll retrieve",
-            "i will retrieve",
-            "let me retrieve",
-            // find / search
-            "i'll find",
-            "i will find",
-            "let me find",
-            "i'll search",
-            "i will search",
-            "let me search",
-            "i'll perform a search",
-            "i will perform a search",
-            "let me perform a search",
-            "give me a moment",
-            "give me a second",
-            "one moment",
-            "searching...",
-            "checking the web",
-            // read / open / load
-            "i'll read",
-            "i will read",
-            "let me read",
-            "i'll open",
-            "i will open",
-            "let me open",
-            "i'll load",
-            "i will load",
-            "let me load",
-            // run / execute
-            "i'll run the",
-            "i will run the",
-            "let me run the",
-            "i'll run that",
-            "i will run that",
-            "let me run that",
-            "i'll run it",
-            "i will run it",
-            "let me run it",
-            "i'll execute the",
-            "i will execute the",
-            "let me execute the",
-            "i'll execute that",
-            "i will execute that",
-            "let me execute that",
-            "i'll execute it",
-            "i will execute it",
-            "let me execute it",
-            // do / do that
-            "i'll do that now",
-            "i will do that now",
-            "doing that now",
-        };
-        inline for (ascii_patterns) |pattern| {
-            if (containsAsciiIgnoreCase(text, pattern)) return true;
-        }
-
-        const exact_patterns = [_][]const u8{
-            "сейчас попробую",
-            "Сейчас попробую",
-            "попробую снова",
-            "Попробую снова",
-            "сейчас проверю",
-            "Сейчас проверю",
-            "сейчас сделаю",
-            "Сейчас сделаю",
-            "попробую переснять",
-            "Попробую переснять",
-            "сейчас перепроверю",
-            "Сейчас перепроверю",
-            "попробую ещё раз",
-            "Попробую ещё раз",
-            "сейчас поищу",
-            "Сейчас поищу",
-            "выполню поиск",
-            "Выполню поиск",
-            "сейчас найду",
-            "Сейчас найду",
-            "дай мне минуту",
-            "Дай мне минуту",
-            "дайте мне минуту",
-            "Дайте мне минуту",
-            "дай мне минутку",
-            "Дай мне минутку",
-            "дайте мне минутку",
-            "Дайте мне минутку",
-            "одну минуту",
-            "Одну минуту",
-            "одну минутку",
-            "Одну минутку",
-            "подожди",
-            "Подожди",
-            "подождите",
-            "Подождите",
-            "один момент",
-            "Один момент",
-            "посмотрю в интернете",
-            "Посмотрю в интернете",
-            "проверю информацию",
-            "Проверю информацию",
-            "сейчас проверю",
-            "Сейчас проверю",
-            "проведу поиск",
-            "Проведу поиск",
-            "выполню поиск",
-            "Выполню поиск",
-            "начинаю поиск",
-            "Начинаю поиск",
-            "поищу информацию",
-            "Поищу информацию",
-        };
-        inline for (exact_patterns) |pattern| {
-            if (std.mem.indexOf(u8, text, pattern) != null) return true;
-        }
-
-        return false;
     }
 
     fn containsAsciiIgnoreCase(haystack: []const u8, needle: []const u8) bool {
@@ -2025,8 +1888,7 @@ pub const Agent = struct {
             var prompt_tools_arena = std.heap.ArenaAllocator.init(self.allocator);
             defer prompt_tools_arena.deinit();
             const prompt_tools = try self.filterToolsForPromptText(prompt_tools_arena.allocator());
-            const prompt_is_streaming = self.stream_callback != null and self.stream_ctx != null and self.provider.supportsStreaming();
-            const prompt_native_tools_enabled = !prompt_is_streaming and self.provider.supportsNativeTools();
+            const prompt_native_tools_enabled = self.provider.supportsNativeTools();
 
             const capabilities_section = capabilities_mod.buildPromptSection(
                 self.allocator,
@@ -2179,56 +2041,92 @@ pub const Agent = struct {
         const turn_token_limit_cap: u32 = @intCast(@min(turn_token_limit, @as(u64, std.math.maxInt(u32))));
         const turn_max_tokens = @min(turn_max_tokens_raw, turn_token_limit_cap);
 
+        // Capture the turn wall-clock tag once per turn so intra-turn tool
+        // iterations share an identical prefix even across minute boundaries.
+        const turn_tz = if (cfg_for_prompt_ptr) |cfg_ptr| cfg_ptr.agent.timezone else self.prompt_timezone;
+        const owned_turn_time_tag: ?[]const u8 = if (self.preserve_prefix_cache)
+            try context_hygiene.formatCurrentTimeTag(self.allocator, turn_tz)
+        else
+            null;
+        defer if (owned_turn_time_tag) |t| self.allocator.free(t);
+        self.turn_time_tag = owned_turn_time_tag;
+        defer self.turn_time_tag = null;
+
         // Tool call loop — reuse a single arena across iterations (retains pages)
         var iter_arena = std.heap.ArenaAllocator.init(self.allocator);
         defer iter_arena.deinit();
 
         var iteration: u32 = 0;
         var injection_followups: u32 = 0;
-        var forced_follow_through_count: u32 = 0;
         var empty_response_retry_count: u32 = 0;
         var had_tool_calls_in_turn: bool = false;
+        var pending_ephemeral_notice: ?[]const u8 = null;
         var seen_tool_call_results: std.AutoHashMapUnmanaged(u64, CachedToolCallResult) = .empty;
         defer deinitSeenToolCallResults(self.allocator, &seen_tool_call_results);
-        while (iteration < self.max_tool_iterations +| injection_followups) : (iteration += 1) {
-            if (self.isInterruptRequested()) {
-                return self.interruptedReply();
-            }
+        while (true) : (iteration += 1) {
+            const effective_iter_limit = self.max_tool_iterations +| injection_followups;
+            const is_convergence_step = iteration >= effective_iter_limit;
 
-            // Drain any mid-turn injection at each tool boundary.
-            if (try self.drainPendingInjection()) |injected| {
-                const safe_injected = try self.redactOwnedForHistory(injected);
-                try self.appendOwnedHistoryMessage(.{ .role = .user, .content = safe_injected });
+            if (!is_convergence_step) {
+                if (self.isInterruptRequested()) {
+                    return self.interruptedReply();
+                }
+
+                // Drain any mid-turn injection at each tool boundary.
+                if (try self.drainPendingInjection()) |injected| {
+                    const safe_injected = try self.redactOwnedForHistory(injected);
+                    try self.appendOwnedHistoryMessage(.{ .role = .user, .content = safe_injected });
+                }
+            } else {
+                const exhausted_event = ObserverEvent{ .tool_iterations_exhausted = .{ .iterations = self.max_tool_iterations } };
+                self.observer.recordEvent(&exhausted_event);
+                log.warn("Tool iterations exhausted ({d}/{d}), requesting text-only convergence summary", .{ self.max_tool_iterations, self.max_tool_iterations });
             }
 
             _ = iter_arena.reset(.retain_capacity);
             const arena = iter_arena.allocator();
 
             const timer_start = std_compat.time.milliTimestamp();
-            const effective_iter_limit = self.max_tool_iterations +| injection_followups;
-            const soft_wrap_up = self.step_budget_soft_wrapup and
+            const soft_wrap_up = !is_convergence_step and
+                self.step_budget_soft_wrapup and
                 effective_iter_limit >= 2 and
                 iteration + 1 == effective_iter_limit and
                 had_tool_calls_in_turn;
             self.step_budget_wrap_up_active = soft_wrap_up;
             defer self.step_budget_wrap_up_active = false;
 
-            const is_streaming = self.stream_callback != null and self.stream_ctx != null and self.provider.supportsStreaming();
-            const native_tools_enabled = !is_streaming and !soft_wrap_up and self.provider.supportsNativeTools();
+            const active_notice = if (is_convergence_step)
+                context_hygiene.HARD_WRAP_UP_INSTRUCTION
+            else
+                pending_ephemeral_notice;
+            pending_ephemeral_notice = null;
+            self.ephemeral_step_notice = active_notice;
+            defer self.ephemeral_step_notice = null;
+
+            const is_streaming = !is_convergence_step and self.stream_callback != null and self.stream_ctx != null and self.provider.supportsStreaming();
+            const native_tools_enabled = !is_convergence_step and !soft_wrap_up and self.provider.supportsNativeTools();
             const include_reasoning = self.reasoning_mode != .off;
 
-            // Filter tool specs for this turn (arena-owned; may be self.tool_specs directly if no groups).
-            const turn_tool_specs = if (soft_wrap_up)
+            // Filter tool specs for this turn (arena-owned; revoked on soft wrap-up or convergence).
+            const turn_tool_specs = if (soft_wrap_up or is_convergence_step)
                 &[_]ToolSpec{}
             else
                 try self.filterToolSpecsForTurn(arena, effective_user_message);
-            const priority_tool = if (soft_wrap_up)
+            const priority_tool = if (soft_wrap_up or is_convergence_step)
                 null
             else
                 self.priorityToolForSpecsMessage(turn_tool_specs, effective_user_message);
 
             // Build messages slice for provider (arena-owned; freed at end of iteration).
-            const messages = try self.buildProviderMessagesForTurn(arena, turn_model_name, priority_tool);
+            const messages = self.buildProviderMessagesForTurn(arena, turn_model_name, priority_tool) catch |err| {
+                if (is_convergence_step) {
+                    const fallback = try std.fmt.allocPrint(self.allocator, "[Tool iteration limit: {d}/{d}] Could not produce a summary. Try /new and repeat your request.", .{ self.max_tool_iterations, self.max_tool_iterations });
+                    const complete_event = ObserverEvent{ .turn_complete = {} };
+                    self.observer.recordEvent(&complete_event);
+                    return fallback;
+                }
+                return err;
+            };
             const request_max_tokens = self.effectiveMaxTokensForTurn(
                 messages,
                 if (native_tools_enabled) turn_tool_specs else null,
@@ -2236,7 +2134,7 @@ pub const Agent = struct {
                 turn_max_tokens,
             );
 
-            // Call provider: streaming (no retries, no native tools) or blocking with retry
+            // Call provider: streaming (with native tools when supported) or blocking with retry
             var response: ChatResponse = undefined;
             var response_attempt: u32 = 1;
             providers.clearLastApiErrorDetail();
@@ -2251,7 +2149,7 @@ pub const Agent = struct {
                         .model = turn_model_name,
                         .temperature = self.temperature,
                         .max_tokens = request_max_tokens,
-                        .tools = null,
+                        .tools = if (native_tools_enabled) turn_tool_specs else null,
                         .timeout_secs = self.message_timeout_secs,
                         .reasoning_effort = self.reasoning_effort,
                         .include_reasoning = include_reasoning,
@@ -2288,7 +2186,7 @@ pub const Agent = struct {
                                 .model = turn_model_name,
                                 .temperature = self.temperature,
                                 .max_tokens = retry_max_tokens,
-                                .tools = null,
+                                .tools = if (native_tools_enabled) turn_tool_specs else null,
                                 .timeout_secs = self.message_timeout_secs,
                                 .reasoning_effort = self.reasoning_effort,
                                 .include_reasoning = include_reasoning,
@@ -2311,7 +2209,7 @@ pub const Agent = struct {
                 response = ChatResponse{
                     .content = stream_result.content,
                     .reasoning_content = stream_result.reasoning_content,
-                    .tool_calls = &.{},
+                    .tool_calls = stream_result.tool_calls,
                     .usage = stream_result.usage,
                     .model = stream_result.model,
                 };
@@ -2337,6 +2235,20 @@ pub const Agent = struct {
                     // Record the failed attempt
                     const fail_duration: u64 = @as(u64, @intCast(@max(0, std_compat.time.milliTimestamp() - timer_start)));
                     self.recordLlmFailureEvent(turn_model_name, fail_duration, @errorName(err));
+
+                    // Convergence step degrades gracefully without retries.
+                    if (is_convergence_step) {
+                        const fallback = try std.fmt.allocPrint(self.allocator, "[Tool iteration limit: {d}/{d}] Could not produce a summary. Try /new and repeat your request.", .{ self.max_tool_iterations, self.max_tool_iterations });
+                        if (self.stream_callback) |cb| {
+                            if (self.stream_ctx) |sctx| {
+                                cb(sctx, providers.StreamChunk.textDelta(fallback));
+                                cb(sctx, providers.StreamChunk.finalChunk());
+                            }
+                        }
+                        const complete_event = ObserverEvent{ .turn_complete = {} };
+                        self.observer.recordEvent(&complete_event);
+                        return fallback;
+                    }
 
                     // Auto-disable vision on first "model does not support vision" error
                     if (self.auto_disable_vision_on_error and err == error.ProviderDoesNotSupportVision) {
@@ -2512,6 +2424,39 @@ pub const Agent = struct {
             }
             self.recordLlmResponseEvent(turn_model_name, duration_ms, &response);
             self.emitUsageRecord(&response, true);
+
+            // Unified hard convergence exit: tools were revoked and the wrap-up
+            // instruction was sent ephemerally without mutating history.
+            if (is_convergence_step) {
+                defer self.freeResponseFields(&response);
+                const prefixed = try std.fmt.allocPrint(
+                    self.allocator,
+                    "[Tool iteration limit: {d}/{d}]\n\n{s}",
+                    .{ self.max_tool_iterations, self.max_tool_iterations, response_text },
+                );
+                errdefer self.allocator.free(prefixed);
+
+                if (self.stream_callback) |cb| {
+                    if (self.stream_ctx) |sctx| {
+                        cb(sctx, providers.StreamChunk.textDelta(prefixed));
+                        cb(sctx, providers.StreamChunk.finalChunk());
+                    }
+                }
+
+                // Store only the raw summary in history (never synthetic SYSTEM prompts).
+                try self.history.append(self.allocator, .{
+                    .role = .assistant,
+                    .content = try self.dupeForHistory(response_text),
+                });
+
+                self.last_turn_compacted = self.maybeAutoCompactHistory();
+                self.trimHistory();
+
+                const complete_event = ObserverEvent{ .turn_complete = {} };
+                self.observer.recordEvent(&complete_event);
+                return prefixed;
+            }
+
             const use_native = response.hasToolCalls();
 
             // Determine tool calls: structured (native) first, then XML fallback.
@@ -2524,6 +2469,7 @@ pub const Agent = struct {
             var free_parsed_calls = false;
             var free_parsed_text = false;
             var free_assistant_history = false;
+            var used_structured_calls = false;
 
             defer {
                 if (free_parsed_calls) {
@@ -2542,9 +2488,10 @@ pub const Agent = struct {
                 // Provider returned structured tool_calls — convert them
                 parsed_calls = try dispatcher.parseStructuredToolCalls(self.allocator, response.tool_calls);
                 free_parsed_calls = true;
-                if (parsed_calls.len > 0) had_tool_calls_in_turn = true;
 
-                if (parsed_calls.len == 0) {
+                if (parsed_calls.len > 0) {
+                    used_structured_calls = true;
+                } else {
                     // Structured calls were empty (e.g. all had empty names) — try XML fallback
                     self.allocator.free(parsed_calls);
                     free_parsed_calls = false;
@@ -2554,15 +2501,11 @@ pub const Agent = struct {
                     free_parsed_calls = true;
                     parsed_text = xml_parsed.text;
                     free_parsed_text = true;
-                }
 
-                // Build history content with serialized tool calls
-                assistant_history_content = try dispatcher.buildAssistantHistoryWithToolCalls(
-                    self.allocator,
-                    response_text,
-                    parsed_calls,
-                );
-                free_assistant_history = true;
+                    // XML fallback history preserves stripped assistant text
+                    assistant_history_content = try dispatcher.stripToolResultMarkup(self.allocator, response_text);
+                    free_assistant_history = true;
+                }
             } else {
                 // No native tool calls — parse response text for XML tool calls
                 const xml_parsed = try dispatcher.parseToolCalls(self.allocator, response_text);
@@ -2591,33 +2534,13 @@ pub const Agent = struct {
                 if (trimmed_display_text.len == 0) {
                     self.freeResponseFields(&response);
                     if (empty_response_retry_count < 1 and
-                        iteration + 1 < self.max_tool_iterations)
+                        iteration + 1 < effective_iter_limit)
                     {
-                        try self.appendOwnedHistoryMessage(.{ .role = .user, .content = try self.allocator.dupe(u8, "SYSTEM: Your previous reply was empty. Respond with a direct user-visible answer or emit the necessary tool call(s). Do not return an empty response. - If the user asks for information from the internet, web, or external sources (for example: recipes, news, latest documentation), you SHOULD use the `web_search` tool immediately.\n- Do not merely state that you can find the information; execute the tool call in the same turn.\n- NEVER respond with just 'I will search' or 'Let me check' without actually calling the tool in the same response.\n- If the user's intent implies a need for fresh data or external verification, default to using `web_search`.\n\n") });
-                        self.trimHistory();
+                        pending_ephemeral_notice = context_hygiene.EMPTY_RESPONSE_RETRY_INSTRUCTION;
                         empty_response_retry_count += 1;
                         continue;
                     }
                     return error.NoResponseContent;
-                }
-
-                // Guardrail: if the model promises "I'll try/check now" but emits no
-                // tool call, force one follow-up completion to either act now or
-                // explicitly state the limitation without deferred promises.
-                // This applies in both streaming and non-streaming paths: the follow-up
-                // iteration will stream its own chunks independently.
-                if (forced_follow_through_count < 2 and
-                    iteration + 1 < self.max_tool_iterations and
-                    shouldForceActionFollowThrough(display_text))
-                {
-                    try self.appendOwnedHistoryMessage(.{ .role = .assistant, .content = try self.dupeForHistory(display_text) });
-                    try self.appendOwnedHistoryMessage(.{ .role = .user, .content = try self.allocator.dupe(u8, "SYSTEM: You just promised to take action now (for example: \"I'll try/check now\"). " ++
-                        "Do it in this turn by issuing the appropriate tool call(s). " ++
-                        "If no tool can perform it, respond with a clear limitation now and do not promise another future attempt.") });
-                    self.trimHistory();
-                    self.freeResponseFields(&response);
-                    forced_follow_through_count += 1;
-                    continue;
                 }
 
                 // If an inbound message arrived while the final model response
@@ -2729,17 +2652,95 @@ pub const Agent = struct {
             }
 
             // Record assistant message with tool calls in history.
-            // Native path (free_assistant_history=true): transfer ownership directly to avoid
-            // a redundant allocation; clear the flag so the outer defer does not double-free.
-            // XML path (free_assistant_history=false): response_text is not owned, must dupe.
-            const assistant_content: []const u8 = if (free_assistant_history) blk: {
-                free_assistant_history = false;
-                break :blk assistant_history_content;
-            } else try self.allocator.dupe(u8, assistant_history_content);
+            // Native structured path stores typed `tool_calls` directly on the assistant
+            // message (eliminating fake XML <tool_call> text in history).
+            var recorded_tool_calls: ?[]const providers.ToolCall = null;
+            if (used_structured_calls) {
+                const owned_tcs = blk: {
+                    const tcs = try self.allocator.alloc(providers.ToolCall, parsed_calls.len);
+                    var initialized_tcs: usize = 0;
+                    errdefer {
+                        for (tcs[0..initialized_tcs]) |tc| {
+                            self.allocator.free(tc.id);
+                            self.allocator.free(tc.name);
+                            self.allocator.free(tc.arguments);
+                            if (tc.extra_content) |ec| self.allocator.free(ec);
+                        }
+                        self.allocator.free(tcs);
+                    }
+                    var resp_tc_cursor: usize = 0;
+                    for (parsed_calls, 0..) |call, tc_idx| {
+                        var source_extra: ?[]const u8 = null;
+                        while (resp_tc_cursor < response.tool_calls.len) : (resp_tc_cursor += 1) {
+                            const rtc = response.tool_calls[resp_tc_cursor];
+                            if (rtc.name.len == 0) continue;
+                            source_extra = rtc.extra_content;
+                            resp_tc_cursor += 1;
+                            break;
+                        }
 
-            // Once appended, history owns the buffer.
-            const safe_assistant_content = try self.redactOwnedForHistory(assistant_content);
-            try self.appendOwnedHistoryMessage(.{ .role = .assistant, .content = safe_assistant_content });
+                        const tc_id = if (call.tool_call_id) |cid|
+                            if (cid.len > 0)
+                                try self.allocator.dupe(u8, cid)
+                            else
+                                try std.fmt.allocPrint(self.allocator, "call_{d}_{d}", .{ iteration, tc_idx })
+                        else
+                            try std.fmt.allocPrint(self.allocator, "call_{d}_{d}", .{ iteration, tc_idx });
+                        errdefer self.allocator.free(tc_id);
+
+                        const tc_name = try self.allocator.dupe(u8, call.name);
+                        errdefer self.allocator.free(tc_name);
+
+                        const raw_args = try self.allocator.dupe(u8, call.arguments_json);
+                        const tc_args = try self.redactOwnedForHistory(raw_args);
+                        errdefer self.allocator.free(tc_args);
+
+                        const tc_extra: ?[]const u8 = if (source_extra) |ec|
+                            try self.allocator.dupe(u8, ec)
+                        else
+                            null;
+
+                        tcs[tc_idx] = .{
+                            .id = tc_id,
+                            .name = tc_name,
+                            .arguments = tc_args,
+                            .extra_content = tc_extra,
+                        };
+                        initialized_tcs += 1;
+                    }
+                    break :blk tcs;
+                };
+
+                var tcs_transferred = false;
+                errdefer if (!tcs_transferred) {
+                    for (owned_tcs) |tc| {
+                        self.allocator.free(tc.id);
+                        self.allocator.free(tc.name);
+                        self.allocator.free(tc.arguments);
+                        if (tc.extra_content) |ec| self.allocator.free(ec);
+                    }
+                    self.allocator.free(owned_tcs);
+                };
+
+                const raw_text = try self.allocator.dupe(u8, response_text);
+                const safe_assistant_content = try self.redactOwnedForHistory(raw_text);
+                recorded_tool_calls = owned_tcs;
+                tcs_transferred = true;
+                try self.appendOwnedHistoryMessage(.{
+                    .role = .assistant,
+                    .content = safe_assistant_content,
+                    .tool_calls = owned_tcs,
+                });
+            } else {
+                // Legacy XML fallback path: keep assistant text in history.
+                const assistant_content: []const u8 = if (free_assistant_history) blk: {
+                    free_assistant_history = false;
+                    break :blk assistant_history_content;
+                } else try self.allocator.dupe(u8, assistant_history_content);
+
+                const safe_assistant_content = try self.redactOwnedForHistory(assistant_content);
+                try self.appendOwnedHistoryMessage(.{ .role = .assistant, .content = safe_assistant_content });
+            }
 
             // Execute each tool call
             var results_buf: std.ArrayListUnmanaged(ToolExecutionResult) = .empty;
@@ -2826,134 +2827,48 @@ pub const Agent = struct {
                 try results_buf.append(self.allocator, result);
             }
 
-            // Format tool results, scrub credentials, add reflection prompt, and add to history
-            const formatted_results = try dispatcher.formatToolResults(arena, results_buf.items);
-            const scrubbed_results = try providers.scrubToolOutput(arena, formatted_results);
-            const redacted_results = if (self.redactor) |r| try r.redact(arena, scrubbed_results) else scrubbed_results;
-            const with_reflection = try std.fmt.allocPrint(
-                arena,
-                "{s}\n\nReflect on the tool results above and decide your next steps. " ++
-                    "If a tool failed due to policy/permissions, do not repeat the same blocked call; explain the limitation and choose a different available tool or ask the user for permission/config change. " ++
-                    "If a tool failed due to a transient issue (timeout/network/rate-limit), proactively retry up to 2 times with adjusted parameters before giving up.",
-                .{redacted_results},
-            );
-            try self.history.append(self.allocator, .{
-                .role = .user,
-                .content = try self.allocator.dupe(u8, with_reflection),
-            });
+            // Record tool results in history.
+            if (used_structured_calls) {
+                const tcs = recorded_tool_calls.?;
+                for (results_buf.items, 0..) |res, res_idx| {
+                    const scrubbed = try providers.scrubToolOutput(arena, res.output);
+                    const redacted = if (self.redactor) |r| try r.redact(arena, scrubbed) else scrubbed;
+                    const tool_content = if (!res.success and !std.mem.startsWith(u8, redacted, "[error]"))
+                        try std.fmt.allocPrint(self.allocator, "[error] {s}", .{redacted})
+                    else
+                        try self.allocator.dupe(u8, redacted);
+
+                    var transferred = false;
+                    errdefer if (!transferred) self.allocator.free(tool_content);
+
+                    const tool_name = try self.allocator.dupe(u8, res.name);
+                    errdefer if (!transferred) self.allocator.free(tool_name);
+
+                    const tc_id = try self.allocator.dupe(u8, tcs[res_idx].id);
+                    transferred = true;
+                    try self.appendOwnedHistoryMessage(.{
+                        .role = .tool,
+                        .content = tool_content,
+                        .name = tool_name,
+                        .tool_call_id = tc_id,
+                    });
+                }
+            } else {
+                // Legacy XML fallback path: format tool results as a user message.
+                const formatted_results = try dispatcher.formatToolResults(arena, results_buf.items);
+                const scrubbed_results = try providers.scrubToolOutput(arena, formatted_results);
+                const redacted_results = if (self.redactor) |r| try r.redact(arena, scrubbed_results) else scrubbed_results;
+                try self.appendOwnedHistoryMessage(.{
+                    .role = .user,
+                    .content = try self.allocator.dupe(u8, redacted_results),
+                });
+            }
 
             self.trimHistory();
 
             // Free provider response fields now that all borrows are consumed.
             self.freeResponseFields(&response);
         }
-
-        // ── Graceful degradation: tool iterations exhausted ──────────
-        // Instead of returning an error, ask the LLM to summarize what it
-        // has accomplished so far and return that as the final response.
-        const exhausted_event = ObserverEvent{ .tool_iterations_exhausted = .{ .iterations = self.max_tool_iterations } };
-        self.observer.recordEvent(&exhausted_event);
-        log.warn("Tool iterations exhausted ({d}/{d}), requesting summary", .{ self.max_tool_iterations, self.max_tool_iterations });
-
-        // Append a pseudo-user message forcing a text-only summary
-        try self.history.append(self.allocator, .{
-            .role = .user,
-            .content = try self.allocator.dupe(u8, "SYSTEM: You have reached the maximum number of tool iterations. " ++
-                "You MUST NOT call any more tools. Summarize what you have accomplished " ++
-                "so far and what remains to be done. Respond in the same language the user used."),
-        });
-
-        // Build messages for the summary call
-        const summary_messages = self.buildMessageSlice() catch {
-            const fallback = try std.fmt.allocPrint(self.allocator, "[Tool iteration limit: {d}/{d}] Could not produce a summary. Try /new and repeat your request.", .{ self.max_tool_iterations, self.max_tool_iterations });
-            const complete_event = ObserverEvent{ .turn_complete = {} };
-            self.observer.recordEvent(&complete_event);
-            return fallback;
-        };
-        defer self.allocator.free(summary_messages);
-        const summary_max_tokens = self.effectiveMaxTokensForMessages(summary_messages, false);
-
-        // Also redact the iteration-limit summary call. This is a separate
-        // build path from `buildProviderMessagesForTurn`, so the main hook does
-        // not cover it.
-        var summary_arena = std.heap.ArenaAllocator.init(self.allocator);
-        defer summary_arena.deinit();
-        const send_summary_messages: []ChatMessage = if (self.redactor) |r|
-            try redactMessagesForProvider(summary_arena.allocator(), summary_messages, r)
-        else
-            summary_messages;
-
-        const summary_timer_start = std_compat.time.milliTimestamp();
-        self.recordLlmRequestEvent(self.model_name, send_summary_messages);
-        self.logLlmRequest(self.max_tool_iterations + 1, 1, self.model_name, send_summary_messages, false, false);
-        var summary_response = self.provider.chat(
-            self.allocator,
-            .{
-                .messages = send_summary_messages,
-                .session_id = self.memory_session_id,
-                .model = self.model_name,
-                .temperature = self.temperature,
-                .max_tokens = summary_max_tokens,
-                .tools = null, // force text-only
-                .timeout_secs = self.message_timeout_secs,
-                .reasoning_effort = self.reasoning_effort,
-            },
-            self.model_name,
-            self.temperature,
-        ) catch |err| {
-            const fail_duration: u64 = @as(u64, @intCast(@max(0, std_compat.time.milliTimestamp() - summary_timer_start)));
-            self.recordLlmFailureEvent(self.model_name, fail_duration, @errorName(err));
-            const fallback = try std.fmt.allocPrint(self.allocator, "[Tool iteration limit: {d}/{d}] Could not produce a summary. Try /new and repeat your request.", .{ self.max_tool_iterations, self.max_tool_iterations });
-            const complete_event = ObserverEvent{ .turn_complete = {} };
-            self.observer.recordEvent(&complete_event);
-            return fallback;
-        };
-        self.logLlmResponse(self.max_tool_iterations + 1, 1, &summary_response);
-        const summary_duration_ms: u64 = @as(u64, @intCast(@max(0, std_compat.time.milliTimestamp() - summary_timer_start)));
-        const summary_text = summary_response.contentOrEmpty();
-        var normalized_summary_usage = summary_response.usage;
-        if (normalized_summary_usage.total_tokens == 0 and
-            (normalized_summary_usage.prompt_tokens > 0 or normalized_summary_usage.completion_tokens > 0))
-        {
-            normalized_summary_usage.total_tokens = normalized_summary_usage.prompt_tokens +| normalized_summary_usage.completion_tokens;
-        }
-        if (normalized_summary_usage.total_tokens == 0 and
-            normalized_summary_usage.prompt_tokens == 0 and
-            normalized_summary_usage.completion_tokens == 0 and
-            summary_text.len > 0)
-        {
-            normalized_summary_usage.completion_tokens = estimate_text_tokens(summary_text);
-            normalized_summary_usage.total_tokens = normalized_summary_usage.completion_tokens;
-        }
-        summary_response.usage = normalized_summary_usage;
-        self.total_tokens += normalized_summary_usage.total_tokens;
-        self.total_cost_usd += cost_mod.TokenUsage.fromProviders(self.model_name, normalized_summary_usage).cost();
-        self.last_turn_usage = normalized_summary_usage;
-        if (normalized_summary_usage.total_tokens > 0) {
-            const usage_metric = observability.ObserverMetric{ .tokens_used = normalized_summary_usage.total_tokens };
-            self.observer.recordMetric(&usage_metric);
-        }
-        self.recordLlmResponseEvent(self.model_name, summary_duration_ms, &summary_response);
-        self.emitUsageRecord(&summary_response, true);
-        defer self.freeResponseFields(&summary_response);
-
-        const prefixed = try std.fmt.allocPrint(self.allocator, "[Tool iteration limit: {d}/{d}]\n\n{s}", .{ self.max_tool_iterations, self.max_tool_iterations, summary_text });
-        errdefer self.allocator.free(prefixed);
-
-        // Store in history (dupe the raw summary, not the prefixed version)
-        try self.history.append(self.allocator, .{
-            .role = .assistant,
-            .content = try self.dupeForHistory(summary_text),
-        });
-
-        // Compact/trim history so the next turn doesn't start with bloated context
-        self.last_turn_compacted = self.maybeAutoCompactHistory();
-        self.trimHistory();
-
-        const complete_event = ObserverEvent{ .turn_complete = {} };
-        self.observer.recordEvent(&complete_event);
-
-        return prefixed;
     }
 
     /// Execute a tool by name lookup.
@@ -3740,16 +3655,31 @@ pub const Agent = struct {
                 }
             }
 
-            // 3. Inject ephemeral tail (volatile time, conversation context,
-            //    user profile, step-budget wrap-up) onto the tail message so
-            //    messages[0] (system prompt) stays 100% immutable for caching.
+            // 3. Inject turn-scoped volatile context (time, conversation context,
+            //    user profile) onto the active turn's `.user` message so
+            //    `messages[0]` and intra-turn prefixes stay 100% immutable for caching
+            //    while `.tool` messages remain pure tool outputs.
             if (try context_hygiene.buildEphemeralTail(arena, .{
-                .timezone = if (self.preserve_prefix_cache) self.prompt_timezone else null,
+                .timezone = if (self.preserve_prefix_cache and self.turn_time_tag == null) self.prompt_timezone else null,
+                .preformatted_time_tag = if (self.preserve_prefix_cache) self.turn_time_tag else null,
                 .conversation_context = if (self.preserve_prefix_cache) self.conversation_context else null,
                 .user_profile_xml = self.ephemeral_user_profile_xml,
-                .step_budget_wrap_up = self.step_budget_wrap_up_active,
-            })) |tail| {
-                messages = try context_hygiene.appendEphemeralTail(arena, messages, tail);
+            })) |turn_ctx| {
+                messages = try context_hygiene.appendEphemeralUserContext(arena, messages, turn_ctx);
+            }
+
+            // 4. Inject step-scoped ephemeral notices (soft step-budget wrap-up,
+            //    hard convergence wrap-up, or empty-response retry) at the tail
+            //    without polluting persisted conversation history.
+            if (self.step_budget_wrap_up_active) {
+                messages = try context_hygiene.appendEphemeralNotice(
+                    arena,
+                    messages,
+                    context_hygiene.STEP_BUDGET_WRAP_UP_INSTRUCTION,
+                );
+            }
+            if (self.ephemeral_step_notice) |notice| {
+                messages = try context_hygiene.appendEphemeralNotice(arena, messages, notice);
             }
 
             break :blk messages;
@@ -3867,6 +3797,7 @@ pub const Agent = struct {
             if (tc.id.len > 0) self.allocator.free(tc.id);
             if (tc.name.len > 0) self.allocator.free(tc.name);
             if (tc.arguments.len > 0) self.allocator.free(tc.arguments);
+            if (tc.extra_content) |ec| self.allocator.free(ec);
         }
         if (resp.tool_calls.len > 0) self.allocator.free(resp.tool_calls);
         if (resp.provider.len > 0) self.allocator.free(resp.provider);
@@ -9504,23 +9435,18 @@ test "Agent shell failure with normalized output does not poison next turn" {
         }
 
         fn captureToolResultMessage(self: *Self, messages: []const ChatMessage) void {
-            const start_marker = "<tool_result name=\"shell\" status=\"error\">";
-            const end_marker = "</tool_result>";
-
             for (messages) |msg| {
-                if (msg.role != .user) continue;
-                if (std.mem.indexOf(u8, msg.content, "[Tool results]") == null) continue;
+                if (msg.role != .tool) continue;
+                if (msg.name == null or !std.mem.eql(u8, msg.name.?, "shell")) continue;
 
                 self.saw_tool_results = true;
-                self.saw_error_tool_result = std.mem.indexOf(u8, msg.content, "<tool_result name=\"shell\" status=\"error\">") != null;
+                const has_err_prefix = std.mem.startsWith(u8, msg.content, "[error]");
+                const has_call_id = msg.tool_call_id != null and std.mem.eql(u8, msg.tool_call_id.?, "call-shell-1");
+                self.saw_error_tool_result = has_err_prefix and has_call_id;
                 self.saw_valid_utf8_tool_results = std.unicode.utf8ValidateSlice(msg.content);
-                if (std.mem.indexOf(u8, msg.content, start_marker)) |start_idx| {
-                    const body_start = start_idx + start_marker.len;
-                    if (std.mem.indexOf(u8, msg.content[body_start..], end_marker)) |end_rel| {
-                        const body = std.mem.trim(u8, msg.content[body_start .. body_start + end_rel], " \t\r\n");
-                        self.saw_non_empty_error_tool_result = body.len > 0;
-                    }
-                }
+                const after_prefix = if (has_err_prefix) msg.content["[error]".len..] else msg.content;
+                const body = std.mem.trim(u8, after_prefix, " \t\r\n");
+                self.saw_non_empty_error_tool_result = body.len > 0;
                 break;
             }
         }
@@ -9880,48 +9806,6 @@ test "Agent falls back to blocking chat when stream ctx is missing" {
     try std.testing.expectEqual(@as(usize, 0), provider_state.stream_calls);
 }
 
-test "Agent shouldForceActionFollowThrough detects english deferred promise" {
-    try std.testing.expect(Agent.shouldForceActionFollowThrough("I'll try again with a different filename now."));
-    try std.testing.expect(Agent.shouldForceActionFollowThrough("let me check that and get back in a moment"));
-    try std.testing.expect(Agent.shouldForceActionFollowThrough("I'll look into that for you"));
-    try std.testing.expect(Agent.shouldForceActionFollowThrough("I will fetch the file now"));
-    try std.testing.expect(Agent.shouldForceActionFollowThrough("Let me search for that"));
-    try std.testing.expect(Agent.shouldForceActionFollowThrough("I'll run the tool now"));
-    // Regression: "let me get/fetch/find" must be caught (was the exact failure mode with vikunja-mcp)
-    try std.testing.expect(Agent.shouldForceActionFollowThrough("Found the Workstream Board (project ID 4). Let me get the Kanban columns (buckets) for it."));
-    try std.testing.expect(Agent.shouldForceActionFollowThrough("Let me fetch the list of projects."));
-    try std.testing.expect(Agent.shouldForceActionFollowThrough("Let me look up the tasks now."));
-}
-
-test "Agent shouldForceActionFollowThrough ignores conclusory english statements" {
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("Let me know if you need anything else."));
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("Let me show you how this works with a small example."));
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("Let me list the main tradeoffs before the code."));
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("I will call this helper once during initialization."));
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("I'll use a simple example to explain the flow."));
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("Let me get straight to the point."));
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("I'll note that this is a known limitation."));
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("I will summarize what I found: the directory contains 3 files."));
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("I cannot do that in this environment."));
-}
-
-test "Agent shouldForceActionFollowThrough detects russian deferred promise" {
-    try std.testing.expect(Agent.shouldForceActionFollowThrough("Сейчас попробую переснять и отправить файл."));
-    try std.testing.expect(Agent.shouldForceActionFollowThrough("сейчас проверю и вернусь с результатом"));
-}
-
-test "Agent shouldForceActionFollowThrough ignores russian duration nouns" {
-    // Regression: bare words like "минуту" and "секунду" are too broad for
-    // substring matching and can appear in ordinary final answers.
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("Запустите таймер на минуту."));
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("Пауза должна длиться одну секунду после запуска сервиса."));
-}
-
-test "Agent shouldForceActionFollowThrough ignores normal final answer" {
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("Вот результат: файл успешно отправлен."));
-    try std.testing.expect(!Agent.shouldForceActionFollowThrough("I cannot do that in this environment."));
-}
-
 test "Agent selectDisplayText hides malformed tool markup payload" {
     const raw = "<tool_call>web_search<arg_key>query</arg_key><arg_value>x</arg_value></tool_call>";
     const selected = Agent.selectDisplayText(raw, "", 0);
@@ -10249,115 +10133,129 @@ test "Agent retries empty streaming response once" {
     try std.testing.expect(provider_state.saw_empty_retry_prompt);
 }
 
-test "Agent forces follow-through retry for streaming deferred promise" {
-    const DeferredPromiseStreamingProvider = struct {
+test "Agent stores native tool calls and tool results cleanly without fake XML" {
+    const EchoTool = struct {
         const Self = @This();
+        pub const tool_name = "echo_check";
+        pub const tool_description = "echo test tool";
+        pub const tool_params = "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
+        pub const vtable = tools_mod.ToolVTable(Self);
 
+        fn tool(self: *Self) Tool {
+            return .{ .ptr = @ptrCast(self), .vtable = &vtable };
+        }
+
+        pub fn execute(_: *Self, allocator: std.mem.Allocator, _: tools_mod.JsonObjectMap) !tools_mod.ToolResult {
+            return .{ .success = true, .output = try allocator.dupe(u8, "checked-ok") };
+        }
+    };
+
+    const NativeHistoryProvider = struct {
+        const Self = @This();
         call_count: usize = 0,
-        saw_follow_through_prompt: bool = false,
+        saw_structured_assistant_tc: bool = false,
+        saw_structured_tool_msg: bool = false,
+        saw_fake_xml_or_reflect: bool = false,
 
         fn chatWithSystem(_: *anyopaque, allocator: std.mem.Allocator, _: ?[]const u8, _: []const u8, _: []const u8, _: f64) anyerror![]const u8 {
             return allocator.dupe(u8, "");
         }
 
-        fn chat(_: *anyopaque, _: std.mem.Allocator, _: providers.ChatRequest, _: []const u8, _: f64) anyerror!providers.ChatResponse {
-            return error.ShouldUseStreamChat;
-        }
-
-        fn supportsNativeTools(_: *anyopaque) bool {
-            return false;
-        }
-
-        fn supportsStreaming(_: *anyopaque) bool {
-            return true;
-        }
-
-        fn streamChat(
-            ptr: *anyopaque,
-            allocator: std.mem.Allocator,
-            request: providers.ChatRequest,
-            _: []const u8,
-            _: f64,
-            callback: providers.StreamCallback,
-            callback_ctx: *anyopaque,
-        ) anyerror!providers.StreamChatResult {
+        fn chat(ptr: *anyopaque, allocator: std.mem.Allocator, request: providers.ChatRequest, _: []const u8, _: f64) anyerror!providers.ChatResponse {
             const self: *Self = @ptrCast(@alignCast(ptr));
             self.call_count += 1;
 
-            if (self.call_count == 2) {
-                for (request.messages) |msg| {
-                    if (msg.role == .user and
-                        std.mem.indexOf(u8, msg.content, "You just promised to take action now") != null)
-                    {
-                        self.saw_follow_through_prompt = true;
-                        break;
-                    }
-                }
-                callback(callback_ctx, providers.StreamChunk.textDelta("I cannot access that tool in this environment."));
-                callback(callback_ctx, providers.StreamChunk.finalChunk());
+            if (self.call_count == 1) {
+                const tool_calls = try allocator.alloc(providers.ToolCall, 1);
+                tool_calls[0] = .{
+                    .id = try allocator.dupe(u8, "call_native_1"),
+                    .name = try allocator.dupe(u8, "echo_check"),
+                    .arguments = try allocator.dupe(u8, "{}"),
+                    .extra_content = try allocator.dupe(u8, "{\"google\":{\"thought_signature\":\"sig_test\"}}"),
+                };
                 return .{
-                    .content = try allocator.dupe(u8, "I cannot access that tool in this environment."),
+                    .content = try allocator.dupe(u8, ""),
+                    .tool_calls = tool_calls,
                     .usage = .{},
                     .model = try allocator.dupe(u8, "test-model"),
                 };
             }
 
-            // Regression: A2A streaming replies like this must trigger a follow-up iteration.
-            const deferred = "Found the Workstream Board (project ID 4). Let me get the Kanban columns (buckets) for it.";
-            callback(callback_ctx, providers.StreamChunk.textDelta(deferred));
-            callback(callback_ctx, providers.StreamChunk.finalChunk());
+            for (request.messages) |msg| {
+                if (msg.role == .assistant) {
+                    if (msg.tool_calls) |tcs| {
+                        if (tcs.len == 1 and
+                            std.mem.eql(u8, tcs[0].id, "call_native_1") and
+                            std.mem.eql(u8, tcs[0].name, "echo_check") and
+                            tcs[0].extra_content != null and
+                            std.mem.indexOf(u8, tcs[0].extra_content.?, "sig_test") != null)
+                        {
+                            self.saw_structured_assistant_tc = true;
+                        }
+                    }
+                }
+                if (msg.role == .tool) {
+                    if (msg.tool_call_id != null and std.mem.eql(u8, msg.tool_call_id.?, "call_native_1") and
+                        msg.name != null and std.mem.eql(u8, msg.name.?, "echo_check") and
+                        std.mem.eql(u8, msg.content, "checked-ok"))
+                    {
+                        self.saw_structured_tool_msg = true;
+                    }
+                }
+                if (msg.role != .system) {
+                    if (std.mem.indexOf(u8, msg.content, "<tool_call>") != null or
+                        std.mem.indexOf(u8, msg.content, "<tool_result") != null or
+                        std.mem.indexOf(u8, msg.content, "Reflect on the tool results") != null)
+                    {
+                        self.saw_fake_xml_or_reflect = true;
+                    }
+                }
+            }
+
             return .{
-                .content = try allocator.dupe(u8, deferred),
+                .content = try allocator.dupe(u8, "All verified."),
+                .tool_calls = &.{},
                 .usage = .{},
                 .model = try allocator.dupe(u8, "test-model"),
             };
         }
 
-        fn getTraceId(_: *anyopaque) ?[32]u8 {
-            return null;
+        fn supportsNativeTools(_: *anyopaque) bool {
+            return true;
         }
-        fn setTraceId(_: *anyopaque, _: [32]u8) void {}
         fn getName(_: *anyopaque) []const u8 {
-            return "deferred-promise-streaming-provider";
+            return "native-history-provider";
         }
-
         fn deinitFn(_: *anyopaque) void {}
     };
 
-    const StreamCollector = struct {
-        chunks: std.ArrayListUnmanaged(u8) = .empty,
-
-        fn callback(ctx: *anyopaque, chunk: providers.StreamChunk) void {
-            const self: *@This() = @ptrCast(@alignCast(ctx));
-            if (!chunk.is_final and chunk.delta.len > 0) {
-                self.chunks.appendSlice(std.testing.allocator, chunk.delta) catch unreachable;
-            }
-        }
-
-        fn deinit(self: *@This(), allocator: std.mem.Allocator) void {
-            self.chunks.deinit(allocator);
-        }
-    };
-
     const allocator = std.testing.allocator;
-
-    var provider_state = DeferredPromiseStreamingProvider{};
+    var provider_state = NativeHistoryProvider{};
     const provider_vtable = Provider.VTable{
-        .chatWithSystem = DeferredPromiseStreamingProvider.chatWithSystem,
-        .chat = DeferredPromiseStreamingProvider.chat,
-        .supportsNativeTools = DeferredPromiseStreamingProvider.supportsNativeTools,
-        .getName = DeferredPromiseStreamingProvider.getName,
-        .deinit = DeferredPromiseStreamingProvider.deinitFn,
-        .supports_streaming = DeferredPromiseStreamingProvider.supportsStreaming,
-        .stream_chat = DeferredPromiseStreamingProvider.streamChat,
+        .chatWithSystem = NativeHistoryProvider.chatWithSystem,
+        .chat = NativeHistoryProvider.chat,
+        .supportsNativeTools = NativeHistoryProvider.supportsNativeTools,
+        .getName = NativeHistoryProvider.getName,
+        .deinit = NativeHistoryProvider.deinitFn,
     };
+
+    var echo_tool = EchoTool{};
+    const tool_list = [_]Tool{echo_tool.tool()};
+    const specs = try allocator.alloc(ToolSpec, tool_list.len);
+    for (tool_list, 0..) |t, i| {
+        specs[i] = .{
+            .name = t.name(),
+            .description = t.description(),
+            .parameters_json = t.parametersJson(),
+        };
+    }
 
     var noop = observability.NoopObserver{};
     var agent = Agent{
         .allocator = allocator,
         .provider = .{ .ptr = @ptrCast(&provider_state), .vtable = &provider_vtable },
-        .tools = &.{},
-        .tool_specs = try allocator.alloc(ToolSpec, 0),
+        .tools = &tool_list,
+        .tool_specs = specs,
         .mem = null,
         .observer = noop.observer(),
         .model_name = "test-model",
@@ -10367,24 +10265,166 @@ test "Agent forces follow-through retry for streaming deferred promise" {
         .max_history_messages = 50,
         .auto_save = false,
         .history = .empty,
-        .total_tokens = 0,
-        .has_system_prompt = false,
     };
     defer agent.deinit();
 
-    var collector = StreamCollector{};
-    defer collector.deinit(allocator);
-    agent.stream_callback = StreamCollector.callback;
-    agent.stream_ctx = @ptrCast(&collector);
-
-    const response = try agent.turn("hello");
+    const response = try agent.turn("check reminders");
     defer allocator.free(response);
 
-    try std.testing.expectEqualStrings("I cannot access that tool in this environment.", response);
-    try std.testing.expect(std.mem.indexOf(u8, collector.chunks.items, "Let me get the Kanban columns") != null);
-    try std.testing.expect(std.mem.indexOf(u8, collector.chunks.items, "I cannot access that tool in this environment.") != null);
+    try std.testing.expectEqualStrings("All verified.", response);
     try std.testing.expectEqual(@as(usize, 2), provider_state.call_count);
-    try std.testing.expect(provider_state.saw_follow_through_prompt);
+    try std.testing.expect(provider_state.saw_structured_assistant_tc);
+    try std.testing.expect(provider_state.saw_structured_tool_msg);
+    try std.testing.expect(!provider_state.saw_fake_xml_or_reflect);
+}
+
+test "Agent streaming executes native tool calls and records structured history" {
+    const StreamProbeTool = struct {
+        const Self = @This();
+        pub const tool_name = "stream_probe";
+        pub const tool_description = "streaming probe tool";
+        pub const tool_params = "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
+        pub const vtable = tools_mod.ToolVTable(Self);
+
+        fn tool(self: *Self) Tool {
+            return .{ .ptr = @ptrCast(self), .vtable = &vtable };
+        }
+
+        pub fn execute(_: *Self, allocator: std.mem.Allocator, _: tools_mod.JsonObjectMap) !tools_mod.ToolResult {
+            return .{ .success = true, .output = try allocator.dupe(u8, "probe-data-77") };
+        }
+    };
+
+    const NativeStreamProvider = struct {
+        const Self = @This();
+        call_count: usize = 0,
+        saw_tools_on_step1: bool = false,
+        saw_structured_tool_result: bool = false,
+
+        fn chatWithSystem(_: *anyopaque, allocator_: std.mem.Allocator, _: ?[]const u8, _: []const u8, _: []const u8, _: f64) anyerror![]const u8 {
+            return allocator_.dupe(u8, "");
+        }
+        fn chat(_: *anyopaque, _: std.mem.Allocator, _: providers.ChatRequest, _: []const u8, _: f64) anyerror!providers.ChatResponse {
+            return error.ShouldUseStreamChat;
+        }
+        fn supportsNativeTools(_: *anyopaque) bool {
+            return true;
+        }
+        fn supportsStreaming(_: *anyopaque) bool {
+            return true;
+        }
+        fn streamChat(
+            ptr: *anyopaque,
+            allocator_: std.mem.Allocator,
+            request: providers.ChatRequest,
+            model: []const u8,
+            _: f64,
+            callback: providers.StreamCallback,
+            callback_ctx: *anyopaque,
+        ) anyerror!providers.StreamChatResult {
+            const self: *Self = @ptrCast(@alignCast(ptr));
+            self.call_count += 1;
+
+            if (self.call_count == 1) {
+                self.saw_tools_on_step1 = request.tools != null and request.tools.?.len == 1;
+                const tcs = try allocator_.alloc(providers.ToolCall, 1);
+                tcs[0] = .{
+                    .id = try allocator_.dupe(u8, "call_stream_probe"),
+                    .name = try allocator_.dupe(u8, "stream_probe"),
+                    .arguments = try allocator_.dupe(u8, "{}"),
+                };
+                callback(callback_ctx, providers.StreamChunk.finalChunk());
+                return .{
+                    .content = null,
+                    .tool_calls = tcs,
+                    .model = try allocator_.dupe(u8, model),
+                };
+            }
+
+            for (request.messages) |msg| {
+                if (msg.role == .tool and msg.tool_call_id != null and
+                    std.mem.eql(u8, msg.tool_call_id.?, "call_stream_probe") and
+                    std.mem.eql(u8, msg.content, "probe-data-77"))
+                {
+                    self.saw_structured_tool_result = true;
+                }
+            }
+            callback(callback_ctx, providers.StreamChunk.textDelta("Done: probe-data-77"));
+            callback(callback_ctx, providers.StreamChunk.finalChunk());
+            return .{
+                .content = try allocator_.dupe(u8, "Done: probe-data-77"),
+                .model = try allocator_.dupe(u8, model),
+            };
+        }
+        fn getName(_: *anyopaque) []const u8 {
+            return "native-stream-provider";
+        }
+        fn deinitFn(_: *anyopaque) void {}
+    };
+
+    const allocator = std.testing.allocator;
+    var provider_state = NativeStreamProvider{};
+    const provider_vtable = Provider.VTable{
+        .chatWithSystem = NativeStreamProvider.chatWithSystem,
+        .chat = NativeStreamProvider.chat,
+        .supportsNativeTools = NativeStreamProvider.supportsNativeTools,
+        .getName = NativeStreamProvider.getName,
+        .deinit = NativeStreamProvider.deinitFn,
+        .supports_streaming = NativeStreamProvider.supportsStreaming,
+        .stream_chat = NativeStreamProvider.streamChat,
+    };
+
+    var probe_tool = StreamProbeTool{};
+    const tool_list = [_]Tool{probe_tool.tool()};
+    const specs = try allocator.alloc(ToolSpec, tool_list.len);
+    for (tool_list, 0..) |t, i| {
+        specs[i] = .{
+            .name = t.name(),
+            .description = t.description(),
+            .parameters_json = t.parametersJson(),
+        };
+    }
+
+    var noop = observability.NoopObserver{};
+    var agent = Agent{
+        .allocator = allocator,
+        .provider = .{ .ptr = @ptrCast(&provider_state), .vtable = &provider_vtable },
+        .tools = &tool_list,
+        .tool_specs = specs,
+        .mem = null,
+        .observer = noop.observer(),
+        .model_name = "test-model",
+        .temperature = 0.7,
+        .workspace_dir = ".",
+        .max_tool_iterations = 4,
+        .max_history_messages = 50,
+        .auto_save = false,
+        .history = .empty,
+    };
+    defer agent.deinit();
+
+    const StreamSink = struct {
+        chunks: std.ArrayListUnmanaged(u8) = .empty,
+        fn onChunk(ctx: *anyopaque, chunk: providers.StreamChunk) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            if (!chunk.is_final and chunk.delta.len > 0) {
+                self.chunks.appendSlice(std.testing.allocator, chunk.delta) catch unreachable;
+            }
+        }
+    };
+    var sink = StreamSink{};
+    defer sink.chunks.deinit(allocator);
+    agent.stream_callback = StreamSink.onChunk;
+    agent.stream_ctx = @ptrCast(&sink);
+
+    const response = try agent.turn("run stream probe");
+    defer allocator.free(response);
+
+    try std.testing.expectEqualStrings("Done: probe-data-77", response);
+    try std.testing.expectEqualStrings("Done: probe-data-77", sink.chunks.items);
+    try std.testing.expectEqual(@as(usize, 2), provider_state.call_count);
+    try std.testing.expect(provider_state.saw_tools_on_step1);
+    try std.testing.expect(provider_state.saw_structured_tool_result);
 }
 
 test "Agent.fromConfig sets exec_security=full for full autonomy" {
@@ -10979,11 +11019,12 @@ test "filterToolsForPromptText empty group excludes MCP tools" {
     try std.testing.expectEqualStrings("shell", result[0].name());
 }
 
-test "Agent system prompt keeps parameters when streaming disables native tool schemas" {
-    // Regression: streaming turns send tools=null, so the text prompt must keep
-    // Parameters even if the provider supports native tools.
+test "Agent streaming preserves native tool schemas when provider supports native tools" {
+    // Regression: streaming turns on native-tool providers must pass filtered
+    // tool schemas in `request.tools` and keep the system prompt in native mode.
     const StreamingPromptCapture = struct {
         captured_system: ?[]u8 = null,
+        saw_native_tools: bool = false,
         capture_alloc: std.mem.Allocator,
 
         fn chatWithSystem(_: *anyopaque, allocator_: std.mem.Allocator, _: ?[]const u8, _: []const u8, _: []const u8, _: f64) anyerror![]const u8 {
@@ -11011,8 +11052,10 @@ test "Agent system prompt keeps parameters when streaming disables native tool s
             callback: providers.StreamCallback,
             callback_ctx: *anyopaque,
         ) anyerror!providers.StreamChatResult {
-            try std.testing.expect(request.tools == null);
             const self: *@This() = @ptrCast(@alignCast(ptr));
+            if (request.tools) |tools| {
+                self.saw_native_tools = tools.len == 1 and std.mem.eql(u8, tools[0].name, "shell");
+            }
             for (request.messages) |msg| {
                 if (msg.role == .system) {
                     if (self.captured_system) |old| self.capture_alloc.free(old);
@@ -11078,10 +11121,12 @@ test "Agent system prompt keeps parameters when streaming disables native tool s
     const response = try agent.turn("hello");
     defer allocator.free(response);
 
+    try std.testing.expect(provider_state.saw_native_tools);
     try std.testing.expect(provider_state.captured_system != null);
     const captured = provider_state.captured_system.?;
     try std.testing.expect(std.mem.indexOf(u8, captured, "**shell**: shell") != null);
-    try std.testing.expect(std.mem.indexOf(u8, captured, "Parameters: `{}`") != null);
+    try std.testing.expect(std.mem.indexOf(u8, captured, "Parameters:") == null);
+    try std.testing.expect(std.mem.indexOf(u8, captured, "native structured tool-calling interface") != null);
     try std.testing.expect(std.mem.indexOf(u8, captured, "mcp_secret_lookup") == null);
 }
 
