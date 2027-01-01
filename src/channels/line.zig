@@ -785,7 +785,9 @@ pub const LineChannel = struct {
             if (std.mem.indexOf(u8, message_id, "fail_download") != null) return null;
             const ext = detectMediaExtension(message_type, file_name, "");
             const dir = output_dir orelse "/tmp";
-            return std.fmt.allocPrint(allocator, "{s}/line_test_{s}.{s}", .{ dir, message_id, ext }) catch null;
+            const fname = std.fmt.allocPrint(allocator, "line_test_{s}.{s}", .{ message_id, ext }) catch return null;
+            defer allocator.free(fname);
+            return std.fs.path.join(allocator, &.{ dir, fname }) catch null;
         }
 
         var url_buf: [256]u8 = undefined;
@@ -2426,8 +2428,10 @@ test "line downloadMessageContent test mode guards" {
     try std.testing.expect(LineChannel.downloadMessageContent(alloc, "tok", "../bad", "image", null, null) == null);
     // Simulated download failure -> null
     try std.testing.expect(LineChannel.downloadMessageContent(alloc, "tok", "fail_download_1", "image", null, null) == null);
-    // Valid image -> deterministic test path
+    // Valid image -> deterministic test path (platform-native path separator)
     const p = LineChannel.downloadMessageContent(alloc, "tok", "img99", "image", null, "/tmp/line_ws").?;
     defer alloc.free(p);
-    try std.testing.expectEqualStrings("/tmp/line_ws/line_test_img99.jpg", p);
+    const expected_p = try std.fs.path.join(alloc, &.{ "/tmp/line_ws", "line_test_img99.jpg" });
+    defer alloc.free(expected_p);
+    try std.testing.expectEqualStrings(expected_p, p);
 }
