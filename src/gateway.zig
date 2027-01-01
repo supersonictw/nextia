@@ -8939,7 +8939,12 @@ test "line webhook records unmentioned group media and auto-attaches on subseque
 
     const inbound = eb.consumeInbound() orelse return error.TestUnexpectedResult;
     defer inbound.deinit(std.testing.allocator);
-    try std.testing.expect(std.mem.indexOf(u8, inbound.content, "[IMAGE:/tmp/line_test_img777.jpg]") != null);
+    // Regression: use platform-native path join so Windows backslashes match.
+    const expected_media_path = try std.fs.path.join(std.testing.allocator, &.{ "/tmp", "line_test_img777.jpg" });
+    defer std.testing.allocator.free(expected_media_path);
+    const expected_media_marker = try std.fmt.allocPrint(std.testing.allocator, "[IMAGE:{s}]", .{expected_media_path});
+    defer std.testing.allocator.free(expected_media_marker);
+    try std.testing.expect(std.mem.indexOf(u8, inbound.content, expected_media_marker) != null);
     try std.testing.expect(std.mem.indexOf(u8, inbound.content, "@bot what is this?") != null);
 }
 
